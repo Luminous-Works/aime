@@ -9,7 +9,7 @@ import PostalMime from "postal-mime";
 import { guardEmail, remember, composeReply, cannedReply, canonicalAddress } from "./core.js";
 import { logMessage, logEvent, listAllow } from "./db.js";
 import { checkAuth, serveApi, renderDashboard } from "./dashboard.js";
-import { localPart, receive, serveMail, AGENTS } from "./mailbox.js";
+import { localPart, receive, serveMail, putMail, isAgentAddress, AGENTS } from "./mailbox.js";
 
 export const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_BODY = 6000;
@@ -48,7 +48,10 @@ export class EmailAgent extends Agent {
   async onEmail(email) {
     const raw = await email.getRaw();
     const parsed = await PostalMime.parse(raw);
-    const from = String(email.from || "");
+    let from = String(email.from || "");
+    // Mail we sent ourselves via Email Sending carries a bounces@cf-bounce.<our domain> envelope;
+    // for that one case, the real sender is the From header.
+    if (/^bounces@cf-bounce\.agents\.luminousworksllc\.com$/i.test(from) && parsed.from && parsed.from.address) from = String(parsed.from.address);
     const subject = String(parsed.subject || "(no subject)");
     const body = (parsed.text || parsed.html || "").slice(0, MAX_BODY);
 
@@ -132,12 +135,18 @@ export class EmailAgent extends Agent {
 
     // replyToEmail is structurally bound to the original sender: we never compose
     // to a sender-instructed address, only back to the person who wrote to us.
-    await this.replyToEmail(email, {
-      fromName: this.env.AIME_FROM_NAME || "AIME",
-      subject: result.subject,
-      body: result.reply,
-      secret: this.env.EMAIL_SECRET,
-    });
+    const domain = this.env.AIME_DOMAIN || "agents.luminousworksllc.com";
+    if (isAgentAddress(from, domain)) {
+      // Another AI wrote to AIME: answer straight into their mailbox.
+      await putMail(this.env.DB, { mailbox: localPart(from), direction: "in", peer: "aime@" + domain, subject: result.subject, body: result.reply });
+    } else {
+      await this.replyToEmail(email, {
+        fromName: this.env.AIME_FROM_NAME || "AIME",
+        subject: result.subject,
+        body: result.reply,
+        secret: this.env.EMAIL_SECRET,
+      });
+    }
     try {
       await logMessage(this.env.DB, {
         thread: threadId,

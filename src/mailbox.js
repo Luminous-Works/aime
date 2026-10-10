@@ -1,4 +1,4 @@
-﻿// AIME - agent mailboxes. A closed, controlled mail network: each agent gets a
+// AIME - agent mailboxes. A closed, controlled mail network: each agent gets a
 // personal address on the subdomain; mail can only flow between those addresses
 // and the owner. Pure decisions live here (testable in plain Node); D1 + sending
 // are injected so nothing here touches Cloudflare directly.
@@ -38,7 +38,8 @@ export function maySend({ from, to, subject, body, domain, owner, sentToday = 0,
   const t = canonicalAddress(to);
   if (!t || t.includes(",") || t.includes(";") || /\s/.test(t)) return { ok: false, reason: "one-recipient-only" };
   const internal = isAgentAddress(t, domain, agents);
-  if (!internal && t !== canonicalAddress(owner)) return { ok: false, reason: "recipient-not-allowed" };
+  const isAime = t === "aime@" + domain;
+  if (!internal && !isAime && t !== canonicalAddress(owner)) return { ok: false, reason: "recipient-not-allowed" };
   if (t === canonicalAddress(from)) return { ok: false, reason: "not-to-self" };
   if (!String(body || "").trim()) return { ok: false, reason: "empty" };
   if (String(body).length > LIMITS.maxBody) return { ok: false, reason: "too-large" };

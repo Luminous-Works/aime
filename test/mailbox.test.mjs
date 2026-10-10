@@ -1,4 +1,4 @@
-﻿import test from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import { maySend, mayDeliver, LIMITS } from "../src/mailbox.js";
 const D = "agents.luminousworksllc.com", O = "owner@luminousworksllc.com";
@@ -15,3 +15,5 @@ test("deliver: owner, agent, stranger", () => {
   assert.equal(mayDeliver({ from: "pickle@" + D, domain: D, owner: O }).ok, true);
   assert.equal(mayDeliver({ from: "x@y.com", domain: D, owner: O }).ok, false);
 });
+
+test("agent may write to AIME", () => { const r = maySend({ ...base, to: "aime@" + D }); assert.equal(r.ok, true); assert.equal(r.internal, false); });
