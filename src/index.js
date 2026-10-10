@@ -9,6 +9,8 @@ import PostalMime from "postal-mime";
 import { guardEmail, remember, composeReply, cannedReply, canonicalAddress } from "./core.js";
 import { logMessage, logEvent, listAllow } from "./db.js";
 import { checkAuth, serveApi, renderDashboard } from "./dashboard.js";
+import { renderConsole } from "./console.js";
+import { serveChat } from "./chat.js";
 import { localPart, receive, serveMail, serveKeys, verifyAgentKey, putMail, isAgentAddress, AGENTS } from "./mailbox.js";
 
 export const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -200,14 +202,14 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/health") return new Response("ok");
-    if (url.pathname === "/" || url.pathname === "/admin") {
+    if (url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/classic") {
       if (!checkAuth(request, env)) {
         return new Response("AIME — sign in required", {
           status: 401,
           headers: { "www-authenticate": 'Basic realm="AIME", charset="UTF-8"' },
         });
       }
-      return new Response(renderDashboard(), {
+      return new Response(url.pathname === "/classic" ? renderDashboard() : renderConsole(), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
       });
     }
@@ -215,6 +217,7 @@ export default {
       const who = await whoAmI(request, env);
       if (!who) return new Response("auth required", { status: 401 });
       if (url.pathname.startsWith("/api/mail/")) return serveMail(request, env, url, who);
+      if (url.pathname.startsWith("/api/chat/")) return serveChat(request, env, url, who, ctx);
       if (who.role !== "owner") return new Response("forbidden", { status: 403 });
       if (url.pathname.startsWith("/api/keys")) return serveKeys(request, env, url);
       return serveApi(request, env, url);
