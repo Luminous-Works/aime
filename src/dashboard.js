@@ -102,11 +102,41 @@ export function renderDashboard() {
   button.ghost { background:transparent; color:var(--bad); border:1px solid var(--line); padding:4px 8px; }
   .drop { color:var(--bad); }
   .empty { padding:16px; color:var(--dim); }
+  .crew { grid-column:1/-1; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; padding:12px 16px; border-bottom:1px solid var(--line); }
+  .tab { background:transparent; color:var(--tx); border:2px solid var(--line); border-radius:999px; padding:8px 16px; font-size:16px; font-weight:700; }
+  .tab.on { background:var(--hi); color:#111; border-color:var(--hi); }
+  .tab .badge { background:var(--bad); color:#fff; border-radius:999px; padding:1px 8px; margin-left:8px; font-size:13px; }
+  .mail { padding:16px; display:grid; gap:12px; max-height:55vh; overflow:auto; }
+  .mm { background:#101015; border:1px solid var(--line); border-left:5px solid var(--line); border-radius:8px; padding:10px 14px; }
+  .mm.in { border-left-color:var(--hi); } .mm.out { border-left-color:var(--ok); } .mm.new { background:#1b1a10; }
+  .mm .meta { color:var(--dim); font-size:13px; margin-bottom:4px; }
+  .mm .subj { font-weight:700; font-size:17px; }
+  .mm pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font:inherit; font-size:16px; }
+  .mm .tag { background:var(--hi); color:#111; border-radius:6px; padding:0 6px; font-size:12px; font-weight:700; margin-left:6px; }
+  .compose { display:grid; gap:8px; padding:14px 16px; border-top:1px solid var(--line); background:#0f0f14; }
+  .compose .r1 { display:flex; gap:8px; flex-wrap:wrap; }
+  select, textarea { background:#0b0b0e; color:var(--tx); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
+  textarea { width:100%; min-height:90px; resize:vertical; }
+  #sendNote { color:var(--ok); font-size:14px; }
 </style></head>
 <body>
 <header><h1><b>AIME</b> mail</h1><span class="sub" id="who"></span></header>
 <main>
   <div class="cards" id="cards"></div>
+  <section class="panel crew">
+    <h2>Crew mail</h2>
+    <div class="tabs" id="tabs"></div>
+    <div class="mail" id="crewMail"></div>
+    <div class="compose">
+      <div class="r1">
+        <select id="toWho"></select>
+        <input id="subj" placeholder="subject" autocomplete="off">
+      </div>
+      <textarea id="body" placeholder="Write to the crew as Tony..."></textarea>
+      <div class="row" style="padding:0"><button id="sendBtn">Send</button><span id="sendNote"></span></div>
+    </div>
+  </section>
   <section class="panel">
     <h2>Allowlist</h2>
     <div class="row"><input id="newAddr" placeholder="name@example.com" autocomplete="off"><button id="addBtn">Add</button></div>
@@ -203,6 +233,50 @@ $('#addBtn').onclick = async () => {
   $('#newAddr').value = ''; refresh();
 };
 $('#newAddr').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#addBtn').click(); });
+const AG = ['claude','pickle','ox','glm','gemini'];
+let CREW = [], COUNTS = {}, TAB = 'all';
+function drawTabs() {
+  const t = $('#tabs'); t.innerHTML = '';
+  ['all'].concat(AG).forEach(k => {
+    const b = document.createElement('button'); b.className = 'tab' + (k === TAB ? ' on' : '');
+    const n = k === 'all' ? AG.reduce((s, a) => s + (COUNTS[a] || 0), 0) : (COUNTS[k] || 0);
+    b.innerHTML = esc(k === 'all' ? 'Everyone' : (k === 'glm' ? 'GLM' : k.charAt(0).toUpperCase() + k.slice(1))) + (n ? '<span class="badge">' + n + '</span>' : '');
+    b.onclick = () => { TAB = k; drawTabs(); drawCrew(); };
+    t.appendChild(b);
+  });
+}
+function drawCrew() {
+  const box = $('#crewMail'); box.innerHTML = '';
+  const rows = CREW.filter(m => TAB === 'all' || m.mailbox === TAB);
+  if (!rows.length) { box.innerHTML = '<div class="empty">No crew mail here yet.</div>'; return; }
+  rows.forEach(m => {
+    const d = document.createElement('div');
+    const fresh = m.direction === 'in' && !m.is_read;
+    d.className = 'mm ' + (m.direction === 'out' ? 'out' : 'in') + (fresh ? ' new' : '');
+    const route = m.direction === 'out' ? (m.mailbox + ' → ' + m.peer) : (m.peer + ' → ' + m.mailbox);
+    d.innerHTML = '<div class="meta">' + esc(route) + ' · ' + when(m.created_at) + (fresh ? '<span class="tag">unread by ' + esc(m.mailbox) + '</span>' : '') + '</div>' +
+                  '<div class="subj">' + esc(m.subject || '') + '</div><pre>' + esc(m.body) + '</pre>';
+    box.appendChild(d);
+  });
+}
+async function loadCrew() {
+  const [all, counts] = await Promise.all([api('/api/mail/all?limit=300'), api('/api/mail/counts')]);
+  // each agent-to-agent letter is stored twice (sent copy, received copy): show the received copy only
+  CREW = all.filter(m => m.direction === 'in' || AG.indexOf(String(m.peer).split('@')[0]) < 0);
+  COUNTS = counts; drawTabs(); drawCrew();
+}
+function fillTo() {
+  const s = $('#toWho'); s.innerHTML = '<option value="all">Everyone</option>' + AG.map(a => '<option value="' + a + '">' + a + '</option>').join('');
+}
+$('#sendBtn').onclick = async () => {
+  const to = $('#toWho').value, body = $('#body').value.trim(), subject = $('#subj').value.trim();
+  if (!body) return;
+  const r = await api('/api/mail/owner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to, subject, body }) });
+  $('#sendNote').textContent = r.ok ? 'Delivered to ' + r.delivered.join(', ') : 'Not sent: ' + r.reason;
+  if (r.ok) { $('#body').value = ''; $('#subj').value = ''; loadCrew(); }
+  setTimeout(() => { $('#sendNote').textContent = ''; }, 6000);
+};
+fillTo(); loadCrew().catch(() => {}); setInterval(() => loadCrew().catch(() => {}), 15000);
 refresh();
 setInterval(refresh, 15000);
 </script>

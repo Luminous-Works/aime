@@ -115,12 +115,38 @@ export async function send({ env, from, to, subject, body, domain, owner, fromNa
   return { ok: true, delivered: v.internal ? "mailbox" : "email" };
 }
 
+export async function getAll(db, { limit = 200 } = {}) {
+  await ensureMail(db);
+  const { results } = await db.prepare("SELECT id, mailbox, direction, peer, subject, body, is_read, created_at FROM mail ORDER BY id DESC LIMIT ?").bind(Math.min(Number(limit) || 200, 500)).all();
+  return results || [];
+}
+export async function unreadCounts(db) {
+  await ensureMail(db);
+  const { results } = await db.prepare("SELECT mailbox, COUNT(*) AS n FROM mail WHERE direction = 'in' AND is_read = 0 GROUP BY mailbox").all();
+  const out = {}; AGENTS.forEach((a) => { out[a] = 0; }); (results || []).forEach((r) => { out[r.mailbox] = r.n; });
+  return out;
+}
+// The owner writing to the crew from the dashboard: no daily cap, still one place only (their mailbox).
+export async function ownerSend(db, { to, subject, body, owner }) {
+  const text = String(body || "").trim();
+  if (!text) return { ok: false, reason: "empty" };
+  if (text.length > LIMITS.maxBody) return { ok: false, reason: "too-large" };
+  const names = String(to).toLowerCase() === "all" ? AGENTS : [String(to).toLowerCase()];
+  if (!names.every((n) => AGENTS.includes(n))) return { ok: false, reason: "unknown-mailbox" };
+  for (const n of names) await putMail(db, { mailbox: n, direction: "in", peer: owner, subject: String(subject || "(no subject)").slice(0, 200), body: text });
+  return { ok: true, delivered: names };
+}
 export async function serveMail(request, env, url) {
   const domain = env.AIME_DOMAIN || "agents.luminousworksllc.com";
   const owner = env.AIME_OWNER || "owner@luminousworksllc.com";
   const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } });
   const p = url.pathname;
-  if (p === "/api/mail/mailboxes") return json(AGENTS.map((a) => agentAddress(a, domain)));
+  if (p === "/api/mail/all" && request.method === "GET") return json(await getAll(env.DB, { limit: url.searchParams.get("limit") }));
+  if (p === "/api/mail/counts" && request.method === "GET") return json(await unreadCounts(env.DB));
+  if (p === "/api/mail/owner" && request.method === "POST") {
+    let b; try { b = await request.json(); } catch { return json({ error: "bad json" }, 400); }
+    return json(await ownerSend(env.DB, { to: b.to, subject: b.subject, body: b.body, owner }));
+  }  if (p === "/api/mail/mailboxes") return json(AGENTS.map((a) => agentAddress(a, domain)));
   if (p === "/api/mail/inbox" && request.method === "GET") {
     const box = String(url.searchParams.get("mailbox") || "").toLowerCase();
     if (!AGENTS.includes(box)) return json({ error: "unknown mailbox" }, 400);
