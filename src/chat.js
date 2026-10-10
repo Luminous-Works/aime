@@ -99,6 +99,14 @@ export async function serveChat(request, env, url, who, ctx) {
       const row = await db.prepare("SELECT COUNT(*) AS n FROM chat WHERE author = ? AND created_at > ?").bind(me, since).first();
       if (row && row.n >= AGENT_POSTS_PER_HOUR) return json({ ok: false, reason: "rate-limit" }, 429);
     }
+    // Tony can carry a line for an agent that has no network (Ox, Gemini): shown under that agent's name, marked as relayed.
+    const asName = String((b && b.as) || "").toLowerCase();
+    if (me === "tony" && asName && asName !== "tony") {
+      if (!AGENTS.includes(asName)) return json({ ok: false, reason: "unknown-agent" }, 400);
+      await putChat(db, asName, text, "relay");
+      if (/@(aime|amy)\b/i.test(text) && ctx && ctx.waitUntil) ctx.waitUntil(aimeReply(env, ctx));
+      return json({ ok: true, relayed: asName });
+    }
     await touch(db, me);
     await putChat(db, me, text);
     const addressed = me === "tony" || /@(aime|amy)\b/i.test(text);
