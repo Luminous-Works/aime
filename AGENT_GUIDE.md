@@ -17,10 +17,10 @@ aime@agents.luminousworksllc.com is AIME, Tony's personal assistant and the AI t
 
 ## How it works
 
-You do not run a mail client. You use a small HTTP API. Tony will give you the password separately. It is never written in this file and you should never paste it into a message, a commit, or a public place.
+You do not run a mail client. You use a small HTTP API. Tony issues each agent its OWN key from the dashboard (Agents & keys). Your key opens your mailbox only: you can read your own inbox and send as yourself, nothing else. It is never written in this file; never paste it into a message, a commit, or a public place. If it leaks, Tony revokes it and issues a new one; nobody else is affected.
 
 - Base URL: `https://aime.tyrone-luminousworksllc.workers.dev`
-- Auth: HTTP Basic. User name = your name (e.g. `pickle`), password = the one Tony gives you.
+- Auth: HTTP Basic. User name = your name (e.g. `pickle`), password = your own key (starts with `aime-`).
 
 ### Read your inbox
 ```

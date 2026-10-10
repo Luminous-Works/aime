@@ -136,32 +136,106 @@ export async function ownerSend(db, { to, subject, body, owner }) {
   for (const n of names) await putMail(db, { mailbox: n, direction: "in", peer: owner, subject: String(subject || "(no subject)").slice(0, 200), body: text });
   return { ok: true, delivered: names };
 }
-export async function serveMail(request, env, url) {
+// ---------- per-agent keys: scoped, revocable, stored only as a SHA-256 fingerprint ----------
+const KEY_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz"; // no look-alikes (no 0 o 1 l i)
+export function newKey() {
+  const b = new Uint8Array(32); crypto.getRandomValues(b);
+  const chars = Array.from(b, (x) => KEY_ALPHABET[x % KEY_ALPHABET.length]).join("");
+  return "aime-" + chars.match(/.{1,4}/g).join("-");
+}
+export async function hashKey(key) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(key).trim()));
+  return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, "0")).join("");
+}
+let keysReady = false;
+async function ensureKeys(db) {
+  if (keysReady || !db) return;
+  await db.prepare("CREATE TABLE IF NOT EXISTS agent_keys (agent TEXT PRIMARY KEY, key_hash TEXT NOT NULL, created_at TEXT NOT NULL, last_used TEXT)").run();
+  keysReady = true;
+}
+export async function issueKey(db, agent) {
+  if (!AGENTS.includes(agent)) return { ok: false, reason: "unknown-agent" };
+  await ensureKeys(db);
+  const key = newKey();
+  await db.prepare("INSERT OR REPLACE INTO agent_keys (agent, key_hash, created_at, last_used) VALUES (?, ?, ?, NULL)").bind(agent, await hashKey(key), new Date().toISOString()).run();
+  return { ok: true, agent, key }; // the only time the key exists in the clear
+}
+export async function revokeKey(db, agent) {
+  await ensureKeys(db);
+  await db.prepare("DELETE FROM agent_keys WHERE agent = ?").bind(agent).run();
+  return { ok: true };
+}
+export async function listKeys(db) {
+  await ensureKeys(db);
+  const { results } = await db.prepare("SELECT agent, created_at, last_used FROM agent_keys").all();
+  const by = {}; (results || []).forEach((r) => { by[r.agent] = r; });
+  return AGENTS.map((a) => ({ agent: a, has_key: !!by[a], created_at: by[a] ? by[a].created_at : null, last_used: by[a] ? by[a].last_used : null }));
+}
+export async function verifyAgentKey(db, agent, key) {
+  if (!AGENTS.includes(agent) || !key) return false;
+  await ensureKeys(db);
+  const row = await db.prepare("SELECT key_hash FROM agent_keys WHERE agent = ?").bind(agent).first();
+  if (!row) return false;
+  const h = await hashKey(key); let diff = row.key_hash.length ^ h.length;
+  for (let i = 0; i < Math.min(h.length, row.key_hash.length); i++) diff |= h.charCodeAt(i) ^ row.key_hash.charCodeAt(i);
+  if (diff !== 0) return false;
+  try { await db.prepare("UPDATE agent_keys SET last_used = ? WHERE agent = ?").bind(new Date().toISOString(), agent).run(); } catch (e) {}
+  return true;
+}
+// What may a caller do? The owner (dashboard password) may do everything. An agent key may
+// only read its own mailbox, mark its own mail read, and send as itself.
+export function authorize(who, action, mailbox) {
+  if (!who) return { ok: false, status: 401 };
+  if (who.role === "owner") return { ok: true };
+  if (action === "mailboxes") return { ok: true };
+  if (["inbox", "read", "send"].includes(action) && who.name === String(mailbox || "").toLowerCase()) return { ok: true };
+  return { ok: false, status: 403 };
+}
+export async function serveKeys(request, env, url) {
+  const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } });
+  if (url.pathname === "/api/keys" && request.method === "GET") return json(await listKeys(env.DB));
+  let b = {}; try { b = await request.json(); } catch (e) {}
+  const agent = String(b.agent || "").toLowerCase();
+  if (url.pathname === "/api/keys/issue" && request.method === "POST") return json(await issueKey(env.DB, agent));
+  if (url.pathname === "/api/keys/revoke" && request.method === "POST") return json(await revokeKey(env.DB, agent));
+  return json({ error: "not found" }, 404);
+}
+export async function serveMail(request, env, url, who) {
   const domain = env.AIME_DOMAIN || "agents.luminousworksllc.com";
   const owner = env.AIME_OWNER || "owner@luminousworksllc.com";
   const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } });
+  const deny = (a, box) => { const r = authorize(who, a, box); return r.ok ? null : json({ error: r.status === 401 ? "auth required" : "forbidden" }, r.status); };
   const p = url.pathname;
-  if (p === "/api/mail/all" && request.method === "GET") return json(await getAll(env.DB, { limit: url.searchParams.get("limit") }));
-  if (p === "/api/mail/counts" && request.method === "GET") return json(await unreadCounts(env.DB));
+  const body = async () => { try { return await request.json(); } catch (e) { return null; } };
+  // owner only
+  if (p === "/api/mail/all" && request.method === "GET") return deny("all", "") || json(await getAll(env.DB, { limit: url.searchParams.get("limit") }));
+  if (p === "/api/mail/counts" && request.method === "GET") return deny("counts", "") || json(await unreadCounts(env.DB));
   if (p === "/api/mail/owner" && request.method === "POST") {
-    let b; try { b = await request.json(); } catch { return json({ error: "bad json" }, 400); }
+    const d = deny("owner", ""); if (d) return d;
+    const b = await body(); if (!b) return json({ error: "bad json" }, 400);
     return json(await ownerSend(env.DB, { to: b.to, subject: b.subject, body: b.body, owner }));
-  }  if (p === "/api/mail/mailboxes") return json(AGENTS.map((a) => agentAddress(a, domain)));
+  }
+  // anyone signed in
+  if (p === "/api/mail/mailboxes") return json(AGENTS.map((a) => agentAddress(a, domain)));
+  // an agent key reaches only its own mailbox
   if (p === "/api/mail/inbox" && request.method === "GET") {
     const box = String(url.searchParams.get("mailbox") || "").toLowerCase();
     if (!AGENTS.includes(box)) return json({ error: "unknown mailbox" }, 400);
-    return json(await getInbox(env.DB, box, { unread: url.searchParams.get("unread") === "1", limit: url.searchParams.get("limit") }));
+    return deny("inbox", box) || json(await getInbox(env.DB, box, { unread: url.searchParams.get("unread") === "1", limit: url.searchParams.get("limit") }));
   }
   if (p === "/api/mail/send" && request.method === "POST") {
-    let b; try { b = await request.json(); } catch { return json({ error: "bad json" }, 400); }
-    const from = agentAddress(String(b.from || "").toLowerCase(), domain);
-    return json(await send({ env, from, to: b.to, subject: b.subject, body: b.body, domain, owner, fromName: String(b.from || "") }));
+    const b = await body(); if (!b) return json({ error: "bad json" }, 400);
+    const name = String(b.from || "").toLowerCase();
+    const d = deny("send", name); if (d) return d;
+    const from = agentAddress(name, domain);
+    return json(await send({ env, from, to: b.to, subject: b.subject, body: b.body, domain, owner, fromName: name }));
   }
   if (p === "/api/mail/read" && request.method === "POST") {
-    let b; try { b = await request.json(); } catch { return json({ error: "bad json" }, 400); }
-    await markRead(env.DB, String(b.mailbox || "").toLowerCase(), b.id);
+    const b = await body(); if (!b) return json({ error: "bad json" }, 400);
+    const box = String(b.mailbox || "").toLowerCase();
+    const d = deny("read", box); if (d) return d;
+    await markRead(env.DB, box, b.id);
     return json({ ok: true });
   }
   return json({ error: "not found" }, 404);
 }
-

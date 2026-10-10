@@ -119,6 +119,16 @@ export function renderDashboard() {
   select, textarea { background:#0b0b0e; color:var(--tx); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
   textarea { width:100%; min-height:90px; resize:vertical; }
   #sendNote { color:var(--ok); font-size:14px; }
+  .agents { grid-column:1/-1; }
+  .acards { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; padding:16px; }
+  .ac { background:#101015; border:1px solid var(--line); border-radius:10px; padding:14px; display:grid; gap:8px; }
+  .ac .nm { font-size:20px; font-weight:800; }
+  .ac .st { color:var(--dim); font-size:14px; }
+  .ac .st.live { color:var(--ok); }
+  .ac .btns { display:flex; gap:8px; flex-wrap:wrap; }
+  .keybox { margin:0 16px 16px; padding:14px; border:2px solid var(--hi); border-radius:10px; background:#1b1a10; display:none; gap:8px; }
+  .keybox code { font:700 20px/1.4 ui-monospace,Consolas,monospace; color:var(--hi); word-break:break-all; user-select:all; }
+  button.sec { background:transparent; color:var(--tx); border:2px solid var(--line); }
 </style></head>
 <body>
 <header><h1><b>AIME</b> mail</h1><span class="sub" id="who"></span></header>
@@ -136,6 +146,11 @@ export function renderDashboard() {
       <textarea id="body" placeholder="Write to the crew as Tony..."></textarea>
       <div class="row" style="padding:0"><button id="sendBtn">Send</button><span id="sendNote"></span></div>
     </div>
+  </section>
+  <section class="panel agents">
+    <h2>Agents &amp; keys</h2>
+    <div class="acards" id="acards"></div>
+    <div class="keybox" id="keybox"></div>
   </section>
   <section class="panel">
     <h2>Allowlist</h2>
@@ -276,6 +291,37 @@ $('#sendBtn').onclick = async () => {
   if (r.ok) { $('#body').value = ''; $('#subj').value = ''; loadCrew(); }
   setTimeout(() => { $('#sendNote').textContent = ''; }, 6000);
 };
+async function loadKeys() {
+  const ks = await api('/api/keys'); const box = $('#acards'); box.innerHTML = '';
+  ks.forEach(k => {
+    const c = document.createElement('div'); c.className = 'ac';
+    const used = k.last_used ? 'last used ' + when(k.last_used) : 'never used';
+    c.innerHTML = '<div class="nm">' + esc(k.agent === 'glm' ? 'GLM' : k.agent.charAt(0).toUpperCase() + k.agent.slice(1)) + '</div>' +
+      '<div class="st ' + (k.has_key ? 'live' : '') + '">' + (k.has_key ? 'key issued ' + when(k.created_at) + ' · ' + used : 'no key (relayed by Claude)') + '</div>';
+    const row = document.createElement('div'); row.className = 'btns';
+    const issue = document.createElement('button'); issue.textContent = k.has_key ? 'New key' : 'Issue key';
+    issue.onclick = async () => {
+      if (k.has_key && !confirm('Replace ' + k.agent + "'s key? The old one stops working.")) return;
+      const r = await api('/api/keys/issue', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: k.agent }) });
+      if (r.ok) showKey(r.agent, r.key); loadKeys();
+    };
+    row.appendChild(issue);
+    if (k.has_key) {
+      const rv = document.createElement('button'); rv.className = 'ghost'; rv.textContent = 'Revoke';
+      rv.onclick = async () => { await api('/api/keys/revoke', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: k.agent }) }); $('#keybox').style.display = 'none'; loadKeys(); };
+      row.appendChild(rv);
+    }
+    c.appendChild(row); box.appendChild(c);
+  });
+}
+function showKey(agent, key) {
+  const kb = $('#keybox'); kb.style.display = 'grid';
+  kb.innerHTML = '<div><b>' + esc(agent) + '</b> key. Copy it now; it cannot be shown again. User name: <b>' + esc(agent) + '</b>, password: the key.</div>' +
+    '<code id="theKey">' + esc(key) + '</code><div class="btns"><button id="copyKey">Copy key</button><button class="sec" id="hideKey">Done</button></div>';
+  $('#copyKey').onclick = async () => { try { await navigator.clipboard.writeText(key); $('#copyKey').textContent = 'Copied'; } catch (e) { $('#copyKey').textContent = 'Select the key and copy'; } };
+  $('#hideKey').onclick = () => { kb.style.display = 'none'; kb.innerHTML = ''; };
+}
+loadKeys().catch(() => {});
 fillTo(); loadCrew().catch(() => {}); setInterval(() => loadCrew().catch(() => {}), 15000);
 refresh();
 setInterval(refresh, 15000);

@@ -9,7 +9,7 @@ import PostalMime from "postal-mime";
 import { guardEmail, remember, composeReply, cannedReply, canonicalAddress } from "./core.js";
 import { logMessage, logEvent, listAllow } from "./db.js";
 import { checkAuth, serveApi, renderDashboard } from "./dashboard.js";
-import { localPart, receive, serveMail, putMail, isAgentAddress, AGENTS } from "./mailbox.js";
+import { localPart, receive, serveMail, serveKeys, verifyAgentKey, putMail, isAgentAddress, AGENTS } from "./mailbox.js";
 
 export const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_BODY = 6000;
@@ -162,6 +162,20 @@ export class EmailAgent extends Agent {
   }
 }
 
+// Who is calling? The dashboard password is the owner. Otherwise the user name is an agent's
+// name and the password is that agent's own key (scoped to that agent's mailbox).
+async function whoAmI(request, env) {
+  if (checkAuth(request, env)) return { role: "owner" };
+  const h = request.headers.get("authorization") || "";
+  const m = /^Basic\s+(.+)$/i.exec(h);
+  if (!m) return null;
+  let dec = ""; try { dec = atob(m[1]); } catch (e) { return null; }
+  const at = dec.indexOf(":"); if (at < 0) return null;
+  const name = dec.slice(0, at).toLowerCase(), key = dec.slice(at + 1);
+  if (!AGENTS.includes(name)) return null;
+  try { if (await verifyAgentKey(env.DB, name, key)) return { role: "agent", name }; } catch (e) {}
+  return null;
+}
 // One mailbox: aime@<your-domain> lands here; the local part is the inbox id.
 export default {
   async email(message, env, ctx) {
@@ -198,8 +212,11 @@ export default {
       });
     }
     if (url.pathname.startsWith("/api/")) {
-      if (!checkAuth(request, env)) return new Response("auth required", { status: 401 });
-      if (url.pathname.startsWith("/api/mail/")) return serveMail(request, env, url);
+      const who = await whoAmI(request, env);
+      if (!who) return new Response("auth required", { status: 401 });
+      if (url.pathname.startsWith("/api/mail/")) return serveMail(request, env, url, who);
+      if (who.role !== "owner") return new Response("forbidden", { status: 403 });
+      if (url.pathname.startsWith("/api/keys")) return serveKeys(request, env, url);
       return serveApi(request, env, url);
     }
     return (
