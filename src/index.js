@@ -9,6 +9,7 @@ import PostalMime from "postal-mime";
 import { guardEmail, remember, composeReply, cannedReply, canonicalAddress } from "./core.js";
 import { logMessage, logEvent, listAllow } from "./db.js";
 import { checkAuth, serveApi, renderDashboard } from "./dashboard.js";
+import { localPart, receive, serveMail, AGENTS } from "./mailbox.js";
 
 export const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_BODY = 6000;
@@ -154,10 +155,25 @@ export class EmailAgent extends Agent {
 
 // One mailbox: aime@<your-domain> lands here; the local part is the inbox id.
 export default {
-  email: (message, env, ctx) =>
-    routeAgentEmail(message, env, {
+  async email(message, env, ctx) {
+    const domain = env.AIME_DOMAIN || "agents.luminousworksllc.com";
+    const box = localPart(message.to);
+    if (AGENTS.includes(box)) {
+      // A personal agent mailbox: store it, never auto-reply. The agent reads it
+      // (and decides whether to answer) on its own.
+      let extra = [];
+      try { extra = (await listAllow(env.DB)).map((r) => r.addr); } catch (e) {}
+      const r = await receive({ env, message, domain, owner: env.AIME_OWNER || "owner@luminousworksllc.com", extra, parse: (raw) => PostalMime.parse(raw) });
+      if (!r.stored) {
+        try { await logEvent(env.DB, { kind: "dropped", sender: message.from, reason: box + ":" + r.reason }); } catch (e) {}
+      }
+      return;
+    }
+    // aime@ keeps its assistant persona.
+    return routeAgentEmail(message, env, {
       resolver: createCatchAllEmailResolver("EmailAgent", "aime"),
-    }),
+    });
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/health") return new Response("ok");
@@ -174,6 +190,7 @@ export default {
     }
     if (url.pathname.startsWith("/api/")) {
       if (!checkAuth(request, env)) return new Response("auth required", { status: 401 });
+      if (url.pathname.startsWith("/api/mail/")) return serveMail(request, env, url);
       return serveApi(request, env, url);
     }
     return (

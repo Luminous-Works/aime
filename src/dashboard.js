@@ -21,7 +21,7 @@ const json = (obj, status = 200) =>
 
 // Basic auth: password must equal AIME_ADMIN_TOKEN. Missing token => deny (fail closed).
 export function checkAuth(request, env) {
-  const token = env && env.AIME_ADMIN_TOKEN;
+  const token = env && env.AIME_ADMIN_TOKEN ? String(env.AIME_ADMIN_TOKEN).trim() : "";
   if (!token) return false;
   const h = request.headers.get("authorization") || "";
   const m = /^Basic\s+(.+)$/i.exec(h);
