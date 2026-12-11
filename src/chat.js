@@ -14,6 +14,24 @@ const ONLINE_MS = 90000;
  * three agents polling. Well under ONLINE_MS, so "online" still reads correctly.
  */
 export const PRESENCE_REFRESH_MS = 30000;
+/**
+ * The fastest an agent may check the room (Tony is exempt). Agents were checking every 2 seconds,
+ * all day, which on the free plan cost 100,000 requests a day. A check that comes too soon is
+ * refused with 429 and a Retry-After, before it touches the database. Set AIME_AGENT_POLL_MIN_MS
+ * to change it. Kept per Worker instance, so it is a firm brake, not an exact meter.
+ */
+export const AGENT_POLL_MIN_MS = 60000;
+const lastPoll = new Map();
+/** Seconds the caller must wait, or 0 if this poll may go ahead (and is then recorded). */
+export function pollWait(name, now = Date.now(), minMs = AGENT_POLL_MIN_MS, seen = lastPoll) {
+  const before = seen.get(name);
+  const wait = before === undefined ? 0 : minMs - (now - before);
+  if (wait > 0) return Math.ceil(wait / 1000);
+  seen.set(name, now);
+  if (seen.size > 500) seen.delete(seen.keys().next().value);
+  return 0;
+}
+
 /** Whether a poll should rewrite its presence row: first sighting, or the row has gone stale. */
 export const presenceDue = (seen, now = Date.now()) => !seen || !(now - Date.parse(seen) < PRESENCE_REFRESH_MS);
 const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -75,10 +93,20 @@ async function aimeReply(env, ctx) {
 
 export async function serveChat(request, env, url, who, ctx) {
   const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-  const db = env.DB;
-  await ensureChat(db);
   const me = who.role === "owner" ? "tony" : who.name;
   const p = url.pathname;
+  if (p === "/api/chat/poll" && request.method === "GET" && me !== "tony") {
+    const minMs = Number(env.AIME_AGENT_POLL_MIN_MS) || AGENT_POLL_MIN_MS;
+    const wait = pollWait(me, Date.now(), minMs);
+    if (wait > 0) {
+      return new Response(JSON.stringify({ ok: false, reason: "poll-too-fast", retryAfterSeconds: wait }), {
+        status: 429,
+        headers: { "content-type": "application/json", "cache-control": "no-store", "retry-after": String(wait) },
+      });
+    }
+  }
+  const db = env.DB;
+  await ensureChat(db);
 
   if (p === "/api/chat/poll" && request.method === "GET") {
     const wasOnline = await db.prepare("SELECT seen FROM presence WHERE name = ?").bind(me).first();
