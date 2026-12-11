@@ -8,6 +8,14 @@ const MAX_LEN = 600;
 const AGENT_POSTS_PER_HOUR = 60;
 const AIME_COOLDOWN_MS = 6000;
 const ONLINE_MS = 90000;
+/**
+ * How often a client's "seen" time is rewritten. Clients check the room every 2 seconds, and
+ * writing a row on each check used up the free D1 write limit (100,000 a day) by itself, with
+ * three agents polling. Well under ONLINE_MS, so "online" still reads correctly.
+ */
+export const PRESENCE_REFRESH_MS = 30000;
+/** Whether a poll should rewrite its presence row: first sighting, or the row has gone stale. */
+export const presenceDue = (seen, now = Date.now()) => !seen || !(now - Date.parse(seen) < PRESENCE_REFRESH_MS);
 const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
 let ready = false;
@@ -75,7 +83,7 @@ export async function serveChat(request, env, url, who, ctx) {
   if (p === "/api/chat/poll" && request.method === "GET") {
     const wasOnline = await db.prepare("SELECT seen FROM presence WHERE name = ?").bind(me).first();
     const gone = !wasOnline || Date.now() - Date.parse(wasOnline.seen) > ONLINE_MS;
-    await touch(db, me);
+    if (presenceDue(wasOnline && wasOnline.seen)) await touch(db, me);
     if (gone) await putChat(db, "room", me + " has entered the room.", "sys");
     const since = Number(url.searchParams.get("since") || 0);
     let rows;
