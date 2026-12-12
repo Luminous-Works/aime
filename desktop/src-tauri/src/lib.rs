@@ -202,17 +202,27 @@ fn open_dashboard(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| format!("Cannot open {base}: {e}"))
 }
 
-/// Open the dashboard at the address typed in the setup window (it need not be
-/// saved yet); with nothing typed, use the saved one.
+/// Show the AIME dashboard inside this app's own window, at the address typed
+/// in the setup window (it need not be saved yet); with nothing typed, use the
+/// saved one. A browser tab is only a fallback if the window cannot load it.
 #[tauri::command]
-fn open_in_browser(app: AppHandle, url: Option<String>) -> Result<(), String> {
+fn open_dashboard_window(app: AppHandle, url: Option<String>) -> Result<String, String> {
     let typed = normalize_url(url.as_deref().unwrap_or(""));
-    if typed.is_empty() {
-        return open_dashboard(&app);
+    let target = if typed.is_empty() {
+        let state = app.state::<AppState>();
+        let s = state.server.lock().map(|s| s.clone()).unwrap_or_default();
+        normalize_url(&s.url)
+    } else {
+        typed
+    };
+    if target.is_empty() {
+        show_main(&app);
+        return Err("Set your AIME server address first.".into());
     }
-    app.opener()
-        .open_url(typed.clone(), None::<String>)
-        .map_err(|e| format!("Cannot open {typed}: {e}"))
+    let w = app.get_webview_window("main").ok_or("No window to load the dashboard in.")?;
+    let parsed = tauri::Url::parse(&target).map_err(|e| format!("That is not a valid address: {e}"))?;
+    w.navigate(parsed).map_err(|e| format!("Cannot load {target}: {e}"))?;
+    Ok(target)
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -285,7 +295,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_settings, save_settings, check_now, open_in_browser])
+        .invoke_handler(tauri::generate_handler![get_settings, save_settings, check_now, open_dashboard_window])
         .run(tauri::generate_context!())
         .expect("AIME Desktop failed to start");
 }
