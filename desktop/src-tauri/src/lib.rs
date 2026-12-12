@@ -10,6 +10,7 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::process::Command;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Mutex,
@@ -37,6 +38,14 @@ pub struct Server {
     pub username: String,
     #[serde(default)]
     pub password: String,
+    // App preferences kept in the same file. They are shell settings, not
+    // server settings, but one settings.json is simpler than two.
+    /// Start AIME Desktop when this user signs in (HKCU Run key).
+    #[serde(default)]
+    pub launch_at_startup: bool,
+    /// Closing the window hides it to the tray instead of quitting.
+    #[serde(default)]
+    pub minimize_to_tray: bool,
 }
 
 struct AppState {
@@ -142,6 +151,69 @@ fn check(app: &AppHandle, notify: bool) -> Result<u64, String> {
     Ok(total)
 }
 
+// ---------- app preferences ----------
+
+/// The HKCU Run key value that starts the app at sign-in.
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const RUN_VALUE: &str = "AIME Desktop";
+
+fn set_run_at_startup(enable: bool) -> Result<(), String> {
+    // reg.exe wants the hive name: HKCU, not just the subkey path.
+    let key = format!("HKCU\\{RUN_KEY}");
+    let args = if enable {
+        vec![
+            "add".to_string(),
+            key,
+            "/v".to_string(),
+            RUN_VALUE.to_string(),
+            "/t".to_string(),
+            "REG_SZ".to_string(),
+            "/d".to_string(),
+            format!("\"{}\"", std::env::current_exe().map_err(|e| e.to_string())?.display()),
+            "/f".to_string(),
+        ]
+    } else {
+        vec!["delete".to_string(), key, "/v".to_string(), RUN_VALUE.to_string(), "/f".to_string()]
+    };
+    // reg.exe ships with Windows; no extra crate or plugin for one registry value.
+    let out = Command::new("reg")
+        .args(&args)
+        .output()
+        .map_err(|e| format!("Cannot run reg.exe: {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+pub struct Prefs {
+    pub launch_at_startup: bool,
+    pub minimize_to_tray: bool,
+}
+
+#[tauri::command]
+fn get_prefs(state: State<'_, AppState>) -> Prefs {
+    let s = state.server.lock().map(|s| s.clone()).unwrap_or_default();
+    Prefs { launch_at_startup: s.launch_at_startup, minimize_to_tray: s.minimize_to_tray }
+}
+
+#[tauri::command]
+fn save_prefs(app: AppHandle, prefs: Prefs) -> Result<Prefs, String> {
+    set_run_at_startup(prefs.launch_at_startup)?;
+    let state = app.state::<AppState>();
+    let saved = {
+        let locked = state.server.lock();
+        let mut s = locked.map_err(|_| "Settings are locked.".to_string())?;
+        s.launch_at_startup = prefs.launch_at_startup;
+        s.minimize_to_tray = prefs.minimize_to_tray;
+        s.clone()
+    };
+    write_settings(&app, &saved)?;
+    Ok(Prefs { launch_at_startup: saved.launch_at_startup, minimize_to_tray: saved.minimize_to_tray })
+}
+
 // ---------- commands the setup window calls ----------
 
 #[tauri::command]
@@ -153,7 +225,13 @@ fn get_settings(state: State<'_, AppState>) -> Server {
 /// fails, so a typo can be corrected without retyping everything.
 #[tauri::command]
 async fn save_settings(app: AppHandle, server: Server) -> Result<serde_json::Value, String> {
-    let server = Server { url: normalize_url(&server.url), username: server.username.trim().to_string(), password: server.password };
+    // Keep the shell preferences: saving the server must not reset them.
+    let (launch_at_startup, minimize_to_tray) = {
+        let state = app.state::<AppState>();
+        let locked = state.server.lock();
+        locked.as_ref().map(|s| (s.launch_at_startup, s.minimize_to_tray)).unwrap_or((false, false))
+    };
+    let server = Server { url: normalize_url(&server.url), username: server.username.trim().to_string(), password: server.password, launch_at_startup, minimize_to_tray };
     write_settings(&app, &server)?;
     {
         let state = app.state::<AppState>();
@@ -295,7 +373,24 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_settings, save_settings, check_now, open_dashboard_window])
+        // Closing the window hides it to the tray when the preference is on;
+        // Quit still exits from the tray menu.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let hide = window
+                    .app_handle()
+                    .state::<AppState>()
+                    .server
+                    .lock()
+                    .map(|s| s.minimize_to_tray)
+                    .unwrap_or(false);
+                if hide {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![get_settings, save_settings, check_now, open_dashboard_window, get_prefs, save_prefs])
         .run(tauri::generate_context!())
         .expect("AIME Desktop failed to start");
 }

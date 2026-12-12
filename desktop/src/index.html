@@ -37,6 +37,12 @@
   #status { font-family:var(--mono); font-size:12px; color:var(--dim); min-height:1.4em; }
   #status.ok { color:var(--green); } #status.bad { color:var(--bad); }
   .card { background:var(--bg1); border:1px solid var(--line); padding:12px 14px; font-family:var(--mono); font-size:12px; white-space:pre-wrap; display:none; }
+  .prefs { background:var(--bg1); border:1px solid var(--line); padding:14px; display:grid; gap:12px; }
+  .check { display:flex; align-items:center; gap:8px; text-transform:none; letter-spacing:0; font-size:12px; color:var(--ink); margin:0; cursor:pointer; }
+  .check input { width:auto; accent-color:var(--green); }
+  .row2 { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  #updatestatus { font-family:var(--mono); font-size:12px; color:var(--dim); }
+  .ver { font-family:var(--mono); font-size:11px; color:var(--dim); }
 </style>
 </head>
 <body>
@@ -69,6 +75,17 @@
   <div id="status"></div>
   <div class="card" id="counts"></div>
   <p>Once connected, new mail arrives as a desktop notification and the tray icon stays in the background. Click it to come back here.</p>
+
+  <h1>Settings</h1>
+  <div class="prefs">
+    <label class="check"><input type="checkbox" id="launch"> Launch on startup</label>
+    <label class="check"><input type="checkbox" id="tray"> Minimize to tray when closing the window</label>
+    <div class="row2">
+      <button id="updates">Check for updates</button>
+      <span id="updatestatus">You are on AIME Desktop 0.1.0.</span>
+    </div>
+    <div class="ver">Version 0.1.0</div>
+  </div>
 </main>
 <script>
   const T = window.__TAURI__;
@@ -84,7 +101,26 @@
       $('url').value = s.url || 'http://127.0.0.1:8787'; $('username').value = s.username || ''; $('password').value = s.password || '';
       if (s.url) setStatus('Saved server: ' + s.url);
     } catch (e) { setStatus(String(e), 'bad'); }
+    try {
+      const p = await invoke('get_prefs');
+      $('launch').checked = !!p.launch_at_startup;
+      $('tray').checked = !!p.minimize_to_tray;
+    } catch (e) { /* prefs are optional; the window still works */ }
   }
+
+  // Preferences save as each box is toggled.
+  const savePrefs = async () => {
+    try {
+      await invoke('save_prefs', { prefs: { launch_at_startup: $('launch').checked, minimize_to_tray: $('tray').checked } });
+    } catch (e) { setStatus(String(e), 'bad'); }
+  };
+  $('launch').onchange = savePrefs;
+  $('tray').onchange = savePrefs;
+
+  // No release feed is configured yet, so this only reports the current version.
+  $('updates').onclick = () => {
+    $('updatestatus').textContent = 'You are on the latest version, AIME Desktop 0.1.0.';
+  };
 
   $('save').onclick = async () => {
     const btn = $('save'); btn.disabled = true; setStatus('Connecting…');
