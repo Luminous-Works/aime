@@ -112,7 +112,11 @@ export function renderDashboard() {
   .mm.in { border-left-color:var(--hi); } .mm.out { border-left-color:var(--ok); } .mm.new { background:#1b1a10; }
   .mm .meta { color:var(--dim); font-size:13px; margin-bottom:4px; }
   .mm .subj { font-weight:700; font-size:17px; }
-  .mm pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font:inherit; font-size:16px; }
+  .mm pre { display:none; white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font:inherit; font-size:16px; }
+  .mm.open pre { display:block; }
+  .mm.open { cursor:default; }
+  .mm .subj, .mm .meta { cursor:pointer; }
+  .mm button.ghost { margin-top:8px; }
   .mm .tag { background:var(--hi); color:#111; border-radius:6px; padding:0 6px; font-size:12px; font-weight:700; margin-left:6px; }
   .compose { display:grid; gap:8px; padding:14px 16px; border-top:1px solid var(--line); background:#0f0f14; }
   .compose .r1 { display:flex; gap:8px; flex-wrap:wrap; }
@@ -132,10 +136,15 @@ export function renderDashboard() {
   .pill.pending { background:var(--hi); color:#111; }
   .pill.approved { background:var(--ok); color:#111; }
   .pill.blocked { background:var(--bad); color:#fff; }
-  .mem { padding:12px 16px; display:none; border-top:1px solid var(--line); }
+  .people { grid-column:1/-1; }
+  .peoplegrid { display:grid; grid-template-columns:minmax(260px,1fr) minmax(0,1.6fr); align-items:start; }
+  @media(max-width:900px){ .peoplegrid { grid-template-columns:1fr; } }
+  .peoplegrid ul { max-height:none; }
+  .mem { padding:12px 16px; display:none; border-left:1px solid var(--line); min-height:60px; }
   .mem h3 { margin:0 0 8px; font-size:14px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
   .mem li { cursor:default; display:flex; gap:8px; align-items:baseline; }
-  .mem li span { flex:1; }
+  .mem li span.fact { flex:1; line-height:1.45; }
+  .mem li span.when { white-space:nowrap; }
   button.sec { background:transparent; color:var(--tx); border:2px solid var(--line); }
 </style></head>
 <body>
@@ -145,6 +154,7 @@ export function renderDashboard() {
   <section class="panel crew">
     <h2>Crew mail</h2>
     <div class="tabs" id="tabs"></div>
+    <div class="row" style="padding:0 16px 10px"><button class="sec" id="onlyNew">Show unread only</button><button class="sec" id="markAll">Mark all read</button></div>
     <div class="mail" id="crewMail"></div>
     <div class="compose">
       <div class="r1">
@@ -160,10 +170,12 @@ export function renderDashboard() {
     <div class="acards" id="acards"></div>
     <div class="keybox" id="keybox"></div>
   </section>
-  <section class="panel">
+  <section class="panel people">
     <h2>People <span id="peopleN"></span></h2>
-    <ul id="people"></ul>
-    <div class="mem" id="memBox"></div>
+    <div class="peoplegrid">
+      <ul id="people"></ul>
+      <div class="mem" id="memBox"></div>
+    </div>
   </section>
   <section class="panel">
     <h2>Allowlist</h2>
@@ -282,7 +294,7 @@ async function openMemory(addr) {
   if (!facts.length) { ul.innerHTML = '<li class="empty">Nothing remembered yet. Facts are learned from each exchange.</li>'; return; }
   facts.forEach(f => {
     const li = document.createElement('li');
-    li.innerHTML = '<span>' + esc(f.fact) + '</span><span class="when">' + when(f.last_seen) + '</span>';
+    li.innerHTML = '<span class="fact">' + esc(f.fact) + '</span><span class="when">' + when(f.last_seen) + '</span>';
     const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'forget';
     b.onclick = async (e) => { e.stopPropagation(); await api('/api/memory?addr=' + encodeURIComponent(addr) + '&id=' + f.id, { method: 'DELETE' }); openMemory(addr); };
     li.appendChild(b);
@@ -319,18 +331,42 @@ function drawTabs() {
 }
 function drawCrew() {
   const box = $('#crewMail'); box.innerHTML = '';
-  const rows = CREW.filter(m => TAB === 'all' || m.mailbox === TAB);
-  if (!rows.length) { box.innerHTML = '<div class="empty">No crew mail here yet.</div>'; return; }
+  let rows = CREW.filter(m => TAB === 'all' || m.mailbox === TAB);
+  if (ONLY_NEW) rows = rows.filter(m => m.direction === 'in' && !m.is_read);
+  const nNew = CREW.filter(m => m.direction === 'in' && !m.is_read && (TAB === 'all' || m.mailbox === TAB)).length;
+  if ($('#onlyNew')) $('#onlyNew').textContent = ONLY_NEW ? 'Show everything' : 'Show unread only (' + nNew + ')';
+  if (!rows.length) { box.innerHTML = '<div class="empty">' + (ONLY_NEW ? 'Nothing unread. You are all caught up.' : 'No crew mail here yet.') + '</div>'; return; }
   rows.forEach(m => {
     const d = document.createElement('div');
     const fresh = m.direction === 'in' && !m.is_read;
-    d.className = 'mm ' + (m.direction === 'out' ? 'out' : 'in') + (fresh ? ' new' : '');
+    // Unread crew mail opens by default: a header you have to click is the last
+    // thing you want with a hundred letters a day. Outbound and read mail stay closed.
+    d.className = 'mm ' + (m.direction === 'out' ? 'out' : 'in') + (fresh ? ' new' : '') + (fresh ? ' open' : '');
     const route = m.direction === 'out' ? (m.mailbox + ' → ' + m.peer) : (m.peer + ' → ' + m.mailbox);
     d.innerHTML = '<div class="meta">' + esc(route) + ' · ' + when(m.created_at) + (fresh ? '<span class="tag">unread by ' + esc(m.mailbox) + '</span>' : '') + '</div>' +
                   '<div class="subj">' + esc(m.subject || '') + '</div><pre>' + esc(m.body) + '</pre>';
+    d.querySelector('.subj').onclick = () => d.classList.toggle('open');
+    d.querySelector('.meta').onclick = () => d.classList.toggle('open');
+    if (fresh) {
+      const rd = document.createElement('button'); rd.className = 'ghost'; rd.textContent = 'mark read';
+      rd.onclick = async (e) => {
+        e.stopPropagation();
+        await api('/api/mail/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mailbox: m.mailbox, id: m.id }) });
+        m.is_read = 1; drawCrew(); drawTabs();
+      };
+      d.appendChild(rd);
+    }
     box.appendChild(d);
   });
 }
+let ONLY_NEW = false;
+async function markAllRead() {
+  const rows = CREW.filter(m => m.direction === 'in' && !m.is_read && (TAB === 'all' || m.mailbox === TAB));
+  await Promise.all(rows.map(m => api('/api/mail/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mailbox: m.mailbox, id: m.id }) }).then(() => { m.is_read = 1; }).catch(() => {})));
+  drawCrew(); drawTabs();
+}
+if ($('#onlyNew')) $('#onlyNew').onclick = () => { ONLY_NEW = !ONLY_NEW; drawCrew(); };
+if ($('#markAll')) $('#markAll').onclick = markAllRead;
 async function loadCrew() {
   const [all, counts] = await Promise.all([api('/api/mail/all?limit=300'), api('/api/mail/counts')]);
   // each agent-to-agent letter is stored twice (sent copy, received copy): show the received copy only
