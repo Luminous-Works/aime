@@ -4,6 +4,10 @@
 // are injected so nothing here touches Cloudflare directly.
 import { canonicalAddress } from "./core.js";
 
+// The crew on this server. Customers bring their own agents (Hermes, OpenClaw,
+// their own assistant...), so this is a default only: the roster saved in
+// Settings (src/settings.js roster()) or AIME_AGENTS replaces it at runtime.
+// The pure functions below take the roster as an argument.
 export const AGENTS = ["claude", "pickle", "ox", "glm", "gemini"];
 export const LIMITS = { perDay: 12, perPeerPerDay: 4, maxBody: 6000, maxSubject: 200 };
 
@@ -82,11 +86,11 @@ export async function countSent(db, mailbox, peer) {
 }
 
 // Inbound from the wire (a real email arrived at an agent address).
-export async function receive({ env, message, domain, owner, extra, parse }) {
+export async function receive({ env, message, domain, owner, extra, parse, agents = AGENTS }) {
   const to = canonicalAddress(message.to);
   const box = localPart(to);
   const from = canonicalAddress(message.from);
-  const g = mayDeliver({ from, domain, owner, extra });
+  const g = mayDeliver({ from, domain, owner, extra, agents });
   if (!g.ok) return { stored: false, reason: g.reason };
   const raw = await new Response(message.raw).arrayBuffer();
   const parsed = await parse(raw);
@@ -100,10 +104,10 @@ export async function receive({ env, message, domain, owner, extra, parse }) {
 
 // Outbound: validated, rate-limited, logged. Internal mail is delivered straight
 // into the recipient's mailbox; mail to the owner goes out through Email Sending.
-export async function send({ env, from, to, subject, body, domain, owner, fromName }) {
+export async function send({ env, from, to, subject, body, domain, owner, fromName, agents = AGENTS }) {
   const sentToday = await countSent(env.DB, localPart(from));
   const sentToPeerToday = await countSent(env.DB, localPart(from), to);
-  const v = maySend({ from, to, subject, body, domain, owner, sentToday, sentToPeerToday });
+  const v = maySend({ from, to, subject, body, domain, owner, sentToday, sentToPeerToday, agents });
   if (!v.ok) return { ok: false, reason: v.reason };
   const subj = String(subject || "(no subject)");
   if (v.internal) {
@@ -120,19 +124,19 @@ export async function getAll(db, { limit = 200 } = {}) {
   const { results } = await db.prepare("SELECT id, mailbox, direction, peer, subject, body, is_read, created_at FROM mail ORDER BY id DESC LIMIT ?").bind(Math.min(Number(limit) || 200, 500)).all();
   return results || [];
 }
-export async function unreadCounts(db) {
+export async function unreadCounts(db, agents = AGENTS) {
   await ensureMail(db);
   const { results } = await db.prepare("SELECT mailbox, COUNT(*) AS n FROM mail WHERE direction = 'in' AND is_read = 0 GROUP BY mailbox").all();
-  const out = {}; AGENTS.forEach((a) => { out[a] = 0; }); (results || []).forEach((r) => { out[r.mailbox] = r.n; });
+  const out = {}; agents.forEach((a) => { out[a] = 0; }); (results || []).forEach((r) => { out[r.mailbox] = r.n; });
   return out;
 }
 // The owner writing to the crew from the dashboard: no daily cap, still one place only (their mailbox).
-export async function ownerSend(db, { to, subject, body, owner }) {
+export async function ownerSend(db, { to, subject, body, owner, agents = AGENTS }) {
   const text = String(body || "").trim();
   if (!text) return { ok: false, reason: "empty" };
   if (text.length > LIMITS.maxBody) return { ok: false, reason: "too-large" };
-  const names = String(to).toLowerCase() === "all" ? AGENTS : [String(to).toLowerCase()];
-  if (!names.every((n) => AGENTS.includes(n))) return { ok: false, reason: "unknown-mailbox" };
+  const names = String(to).toLowerCase() === "all" ? agents : [String(to).toLowerCase()];
+  if (!names.every((n) => agents.includes(n))) return { ok: false, reason: "unknown-mailbox" };
   for (const n of names) await putMail(db, { mailbox: n, direction: "in", peer: owner, subject: String(subject || "(no subject)").slice(0, 200), body: text });
   return { ok: true, delivered: names };
 }
@@ -153,8 +157,8 @@ async function ensureKeys(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS agent_keys (agent TEXT PRIMARY KEY, key_hash TEXT NOT NULL, created_at TEXT NOT NULL, last_used TEXT)").run();
   keysReady = true;
 }
-export async function issueKey(db, agent) {
-  if (!AGENTS.includes(agent)) return { ok: false, reason: "unknown-agent" };
+export async function issueKey(db, agent, agents = AGENTS) {
+  if (!agents.includes(agent)) return { ok: false, reason: "unknown-agent" };
   await ensureKeys(db);
   const key = newKey();
   await db.prepare("INSERT OR REPLACE INTO agent_keys (agent, key_hash, created_at, last_used) VALUES (?, ?, ?, NULL)").bind(agent, await hashKey(key), new Date().toISOString()).run();
@@ -165,14 +169,14 @@ export async function revokeKey(db, agent) {
   await db.prepare("DELETE FROM agent_keys WHERE agent = ?").bind(agent).run();
   return { ok: true };
 }
-export async function listKeys(db) {
+export async function listKeys(db, agents = AGENTS) {
   await ensureKeys(db);
   const { results } = await db.prepare("SELECT agent, created_at, last_used FROM agent_keys").all();
   const by = {}; (results || []).forEach((r) => { by[r.agent] = r; });
-  return AGENTS.map((a) => ({ agent: a, has_key: !!by[a], created_at: by[a] ? by[a].created_at : null, last_used: by[a] ? by[a].last_used : null }));
+  return agents.map((a) => ({ agent: a, has_key: !!by[a], created_at: by[a] ? by[a].created_at : null, last_used: by[a] ? by[a].last_used : null }));
 }
-export async function verifyAgentKey(db, agent, key) {
-  if (!AGENTS.includes(agent) || !key) return false;
+export async function verifyAgentKey(db, agent, key, agents = AGENTS) {
+  if (!agents.includes(agent) || !key) return false;
   await ensureKeys(db);
   const row = await db.prepare("SELECT key_hash FROM agent_keys WHERE agent = ?").bind(agent).first();
   if (!row) return false;
@@ -191,16 +195,16 @@ export function authorize(who, action, mailbox) {
   if (["inbox", "read", "send"].includes(action) && who.name === String(mailbox || "").toLowerCase()) return { ok: true };
   return { ok: false, status: 403 };
 }
-export async function serveKeys(request, env, url) {
+export async function serveKeys(request, env, url, agents = AGENTS) {
   const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } });
-  if (url.pathname === "/api/keys" && request.method === "GET") return json(await listKeys(env.DB));
+  if (url.pathname === "/api/keys" && request.method === "GET") return json(await listKeys(env.DB, agents));
   let b = {}; try { b = await request.json(); } catch (e) {}
   const agent = String(b.agent || "").toLowerCase();
-  if (url.pathname === "/api/keys/issue" && request.method === "POST") return json(await issueKey(env.DB, agent));
+  if (url.pathname === "/api/keys/issue" && request.method === "POST") return json(await issueKey(env.DB, agent, agents));
   if (url.pathname === "/api/keys/revoke" && request.method === "POST") return json(await revokeKey(env.DB, agent));
   return json({ error: "not found" }, 404);
 }
-export async function serveMail(request, env, url, who) {
+export async function serveMail(request, env, url, who, agents = AGENTS) {
   const domain = env.AIME_DOMAIN || "agents.luminousworksllc.com";
   const owner = env.AIME_OWNER || "owner@luminousworksllc.com";
   const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } });
@@ -209,18 +213,18 @@ export async function serveMail(request, env, url, who) {
   const body = async () => { try { return await request.json(); } catch (e) { return null; } };
   // owner only
   if (p === "/api/mail/all" && request.method === "GET") return deny("all", "") || json(await getAll(env.DB, { limit: url.searchParams.get("limit") }));
-  if (p === "/api/mail/counts" && request.method === "GET") return deny("counts", "") || json(await unreadCounts(env.DB));
+  if (p === "/api/mail/counts" && request.method === "GET") return deny("counts", "") || json(await unreadCounts(env.DB, agents));
   if (p === "/api/mail/owner" && request.method === "POST") {
     const d = deny("owner", ""); if (d) return d;
     const b = await body(); if (!b) return json({ error: "bad json" }, 400);
-    return json(await ownerSend(env.DB, { to: b.to, subject: b.subject, body: b.body, owner }));
+    return json(await ownerSend(env.DB, { to: b.to, subject: b.subject, body: b.body, owner, agents }));
   }
   // anyone signed in
-  if (p === "/api/mail/mailboxes") return json(AGENTS.map((a) => agentAddress(a, domain)));
+  if (p === "/api/mail/mailboxes") return json(agents.map((a) => agentAddress(a, domain)));
   // an agent key reaches only its own mailbox
   if (p === "/api/mail/inbox" && request.method === "GET") {
     const box = String(url.searchParams.get("mailbox") || "").toLowerCase();
-    if (!AGENTS.includes(box)) return json({ error: "unknown mailbox" }, 400);
+    if (!agents.includes(box)) return json({ error: "unknown mailbox" }, 400);
     return deny("inbox", box) || json(await getInbox(env.DB, box, { unread: url.searchParams.get("unread") === "1", limit: url.searchParams.get("limit") }));
   }
   if (p === "/api/mail/send" && request.method === "POST") {
@@ -228,7 +232,7 @@ export async function serveMail(request, env, url, who) {
     const name = String(b.from || "").toLowerCase();
     const d = deny("send", name); if (d) return d;
     const from = agentAddress(name, domain);
-    return json(await send({ env, from, to: b.to, subject: b.subject, body: b.body, domain, owner, fromName: name }));
+    return json(await send({ env, from, to: b.to, subject: b.subject, body: b.body, domain, owner, fromName: name, agents }));
   }
   if (p === "/api/mail/read" && request.method === "POST") {
     const b = await body(); if (!b) return json({ error: "bad json" }, 400);

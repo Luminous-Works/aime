@@ -35,7 +35,7 @@ test("speak posts the text to ElevenLabs and streams audio back", async () => {
     seen = { url, init };
     return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "content-type": "audio/mpeg" } });
   };
-  const out = await speak({ ELEVENLABS_API_KEY: "k", AIME_VOICE_ID: "v1" }, "Hi Tony", { fetchImpl });
+  const out = await speak({}, "Hi Tony", { fetchImpl, voice: { id: "v1", key: "k" } });
   assert.equal(out.ok, true);
   assert.equal(out.response.headers.get("content-type"), "audio/mpeg");
   assert.match(seen.url, /\/v1\/text-to-speech\/v1\?/);

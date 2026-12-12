@@ -162,6 +162,15 @@ export function renderDashboard() {
   .help code, .help pre { font-family:var(--mono); font-size:14px; }
   .help code { background:rgba(46,204,113,.09); border:1px solid var(--line); border-radius:5px; padding:0 5px; color:var(--hi); }
   .help pre { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow:auto; margin:8px 0; color:var(--tx); }
+  /* Settings: the in-app setup screen (crew, model provider, voice). */
+  .settings { grid-column:1/-1; }
+  .setgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:0; }
+  .sbox { padding:16px; display:grid; gap:8px; border-right:1px solid var(--line); align-content:start; }
+  .sbox:last-child { border-right:0; }
+  .sbox b { font:700 17px var(--head); letter-spacing:.05em; text-transform:uppercase; color:var(--green); }
+  .sbox .muted { color:var(--dim); margin:0; }
+  .srow { display:flex; gap:10px; align-items:center; }
+  .snote { color:var(--green); font:13px var(--mono); }
 </style></head>
 <body>
 <header><h1><b>AIME</b> · Mail Admin</h1><span class="sub" id="who"></span><span class="sub" style="margin-left:auto"><a href="/" style="color:var(--green);text-decoration:none">Mission Control →</a></span></header>
@@ -206,6 +215,33 @@ export function renderDashboard() {
   <section class="panel" style="grid-column:1/-1">
     <h2>Dropped / blocked</h2>
     <ul id="events"></ul>
+  </section>
+  <section class="panel settings">
+    <h2>Settings</h2>
+    <div class="setgrid">
+      <div class="sbox">
+        <b>Crew (agents on this server)</b>
+        <p class="muted">Comma-separated mailbox names. Bring your own: <code>hermes, openclaw, shiela</code>.</p>
+        <input id="setAgents" placeholder="claude, pickle, ox, glm, gemini" autocomplete="off">
+        <div class="srow"><button class="sec" id="saveAgents">Save crew</button><span class="snote" id="agentsNote"></span></div>
+      </div>
+      <div class="sbox">
+        <b>Model provider</b>
+        <p class="muted">Any OpenAI-compatible endpoint: a hosted subscription, or a model on your own machine.</p>
+        <select id="setProvider"></select>
+        <input id="setUrl" placeholder="https://your-provider.example/v1/chat/completions" autocomplete="off">
+        <input id="setModel" placeholder="model name exactly as the provider lists it" autocomplete="off">
+        <input id="setKey" type="password" placeholder="API key (leave blank to keep the saved one)" autocomplete="off">
+        <div class="srow"><button class="sec" id="saveModel">Save model</button><span class="snote" id="modelNote"></span></div>
+      </div>
+      <div class="sbox">
+        <b>Voice</b>
+        <p class="muted">ElevenLabs for the voiceover endpoint; chat speech uses the browser's voices.</p>
+        <input id="setVoiceId" placeholder="voice id (optional)" autocomplete="off">
+        <input id="setVoiceKey" type="password" placeholder="ElevenLabs API key (leave blank to keep the saved one)" autocomplete="off">
+        <div class="srow"><button class="sec" id="saveVoice">Save voice</button><span class="snote" id="voiceNote"></span></div>
+      </div>
+    </div>
   </section>
   <section class="panel help">
     <h2>Help · bring your own models, subscriptions and voice</h2>
@@ -357,7 +393,8 @@ $('#addBtn').onclick = async () => {
   $('#newAddr').value = ''; refresh();
 };
 $('#newAddr').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#addBtn').click(); });
-const AG = ['claude','pickle','ox','glm','gemini'];
+// The crew roster is per customer: filled from /api/settings (see loadSettings).
+let AG = ['claude','pickle','ox','glm','gemini'];
 let CREW = [], COUNTS = {}, TAB = 'all';
 function drawTabs() {
   const t = $('#tabs'); t.innerHTML = '';
@@ -454,8 +491,51 @@ function showKey(agent, key) {
   $('#copyKey').onclick = async () => { try { await navigator.clipboard.writeText(key); $('#copyKey').textContent = 'Copied'; } catch (e) { $('#copyKey').textContent = 'Select the key and copy'; } };
   $('#hideKey').onclick = () => { kb.style.display = 'none'; kb.innerHTML = ''; };
 }
+/* ---- Settings: crew, model provider, voice ---- */
+let PROVIDERS = [];
+function fillProviders() {
+  const s = $('#setProvider'); if (!s) return;
+  s.innerHTML = '<option value="">(keep current / environment)</option>' + PROVIDERS.map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
+  s.onchange = () => {
+    const p = PROVIDERS.find(x => x.id === s.value);
+    if (p && p.url) $('#setUrl').value = p.url;
+    if (p && p.model) $('#setModel').value = p.model;
+  };
+}
+async function loadSettings() {
+  const j = await api('/api/settings');
+  PROVIDERS = j.providers || [];
+  if (j.agents && j.agents.length) AG = j.agents;
+  if ($('#setAgents')) $('#setAgents').value = AG.join(', ');
+  if ($('#setUrl')) $('#setUrl').value = j.llm_url || '';
+  if ($('#setModel')) $('#setModel').value = j.llm_model || '';
+  if ($('#setVoiceId')) $('#setVoiceId').value = j.voice_id || '';
+  if ($('#setKey')) $('#setKey').placeholder = j.llm_key_set ? 'API key saved (leave blank to keep it)' : 'API key';
+  if ($('#setVoiceKey')) $('#setVoiceKey').placeholder = j.voice_key_set ? 'Voice key saved (leave blank to keep it)' : 'ElevenLabs API key';
+  fillProviders();
+  if (j.provider) $('#setProvider').value = j.provider;
+  drawTabs(); drawCrew(); fillTo();
+}
+async function saveSettings(box, note, btn) {
+  const b = {};
+  if (box === 'agents') b.agents = $('#setAgents').value;
+  if (box === 'model') { b.provider = $('#setProvider').value; b.llm_url = $('#setUrl').value.trim(); b.llm_model = $('#setModel').value.trim(); const k = $('#setKey').value.trim(); if (k) b.llm_key = k; }
+  if (box === 'voice') { b.voice_id = $('#setVoiceId').value.trim(); const k = $('#setVoiceKey').value.trim(); if (k) b.voice_key = k; }
+  btn.disabled = true;
+  try {
+    const r = await api('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+    $(note).textContent = r.ok ? 'Saved.' : ('Not saved: ' + (r.error || ''));
+    if (r.ok) { $('#setKey') && ($('#setKey').value = ''); $('#setVoiceKey') && ($('#setVoiceKey').value = ''); await loadSettings(); }
+  } catch (e) { $(note).textContent = 'Not saved: ' + e.message; }
+  btn.disabled = false;
+  setTimeout(() => { $(note).textContent = ''; }, 6000);
+}
+if ($('#saveAgents')) $('#saveAgents').onclick = () => saveSettings('agents', '#agentsNote', $('#saveAgents'));
+if ($('#saveModel')) $('#saveModel').onclick = () => saveSettings('model', '#modelNote', $('#saveModel'));
+if ($('#saveVoice')) $('#saveVoice').onclick = () => saveSettings('voice', '#voiceNote', $('#saveVoice'));
+
 loadKeys().catch(() => {});
-fillTo(); loadCrew().catch(() => {}); setInterval(() => loadCrew().catch(() => {}), 15000);
+fillTo(); loadSettings().catch(() => {}); loadCrew().catch(() => {}); setInterval(() => loadCrew().catch(() => {}), 15000);
 refresh();
 setInterval(refresh, 15000);
 </script>

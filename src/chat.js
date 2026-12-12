@@ -3,6 +3,7 @@
 // Nobody is made to speak: AIME answers only Tony or an @aime mention; the other agents decide for themselves.
 import { AGENTS } from "./mailbox.js";
 import { listFacts, renderFacts } from "./memory.js";
+import { modelConfig } from "./settings.js";
 
 const ROOM = "lobby";
 const MAX_LEN = 600;
@@ -90,13 +91,15 @@ async function aimeReply(env, ctx) {
     { role: "system", content: PERSONA + (facts ? " What you remember about Tony from earlier letters (use it naturally, never recite the list):\n" + facts : "") },
     { role: "user", content: "Room so far:\n" + transcript + "\n\nWrite AIME's next message." },
   ];
+  let mc = { url: env.AIME_LLM_URL, model: env.AIME_LLM_MODEL, key: env.AIME_LLM_API_KEY };
+  try { mc = await modelConfig(env.DB, env); } catch (e) {}
   try {
-    if (env.AIME_LLM_URL) {
-      if (!env.AIME_LLM_API_KEY) throw new Error("no key");
-      const r = await fetch(String(env.AIME_LLM_URL), {
+    if (mc.url) {
+      if (!mc.key) throw new Error("no key");
+      const r = await fetch(String(mc.url), {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${env.AIME_LLM_API_KEY}` },
-        body: JSON.stringify({ model: env.AIME_LLM_MODEL || "default", messages, max_tokens: 160 }),
+        headers: { "content-type": "application/json", authorization: `Bearer ${mc.key}` },
+        body: JSON.stringify({ model: mc.model || "default", messages, max_tokens: 160 }),
       });
       if (!r.ok) throw new Error("llm http " + r.status);
       const j = await r.json();
@@ -110,13 +113,13 @@ async function aimeReply(env, ctx) {
     console.error("[aime] chat reply failed: " + (e && e.message));
   }
   text = text.replace(/^\s*(aime|amy)\s*[:\-]\s*/i, "").replace(/^["']|["']$/g, "").slice(0, 400);
-  if (!text) text = env.AIME_LLM_URL && !env.AIME_LLM_API_KEY
+  if (!text) text = mc.url && !mc.key
     ? "(My model is not connected: no AIME_LLM_API_KEY was given to this worker.)"
     : "Heard you loud and clear. My brain is buffering, give me a second. :)";
   await putChat(db, "aime", text);
 }
 
-export async function serveChat(request, env, url, who, ctx) {
+export async function serveChat(request, env, url, who, ctx, agents = AGENTS) {
   const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   const me = who.role === "owner" ? "tony" : who.name;
   const p = url.pathname;
@@ -163,7 +166,7 @@ export async function serveChat(request, env, url, who, ctx) {
     // Tony can carry a line for an agent that has no network (Ox, Gemini): shown under that agent's name, marked as relayed.
     const asName = String((b && b.as) || "").toLowerCase();
     if (me === "tony" && asName && asName !== "tony") {
-      if (!AGENTS.includes(asName)) return json({ ok: false, reason: "unknown-agent" }, 400);
+      if (!agents.includes(asName)) return json({ ok: false, reason: "unknown-agent" }, 400);
       await putChat(db, asName, text, "relay");
       if (/@(aime|amy)\b/i.test(text) && ctx && ctx.waitUntil) ctx.waitUntil(aimeReply(env, ctx));
       return json({ ok: true, relayed: asName });

@@ -16,6 +16,7 @@ import { classifySender, getMember, recordJoin, markJoinReplied, joinReplyAllowe
 import { parseFacts, rememberFacts, listFacts, renderFacts, EXTRACT_PROMPT } from "./memory.js";
 import { servePeople } from "./people.js";
 import { serveVoice } from "./voice.js";
+import { roster, modelConfig, serveSettings } from "./settings.js";
 
 const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_BODY = 6000;
@@ -45,23 +46,30 @@ async function learnAbout(env, addr, subject, inbound, outbound) {
 // Call whatever brain is configured. Prefer an external OpenAI-compatible endpoint
 // (open reply/draft engines later), else Workers AI, else no brain (canned replies).
 async function callBrain(env, messages, maxTokens = 512) {
-  if (env.AIME_LLM_URL) {
-    if (!env.AIME_LLM_API_KEY) throw new Error("AIME_LLM_URL set but no AIME_LLM_API_KEY");
-    const r = await fetch(String(env.AIME_LLM_URL), {
+  // Settings (set in the app) win over the environment; either may name the endpoint.
+  let mc = { url: env.AIME_LLM_URL, model: env.AIME_LLM_MODEL, key: env.AIME_LLM_API_KEY };
+  try { mc = await modelConfig(env.DB, env); } catch (e) {}
+  if (mc.url) {
+    if (!mc.key) throw new Error("an LLM endpoint is set but no API key");
+    const r = await fetch(String(mc.url), {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        authorization: `Bearer ${env.AIME_LLM_API_KEY}`,
+        authorization: `Bearer ${mc.key}`,
       },
       body: JSON.stringify({
-        model: env.AIME_LLM_MODEL || "default",
+        model: mc.model || "default",
         messages,
         max_tokens: maxTokens,
       }),
     });
     if (!r.ok) throw new Error(`llm http ${r.status}`);
-    const j = await r.json();
-    return j?.choices?.[0]?.message?.content ?? "";
+    const raw = await r.text();
+    let j = null;
+    try { j = JSON.parse(raw); } catch (e) {}
+    if (!j) return raw; // Hugging Face text-generation endpoints answer with plain text
+    // Chat-completions shape, or the older text-generation shape some servers return.
+    return j?.choices?.[0]?.message?.content ?? j?.choices?.[0]?.text ?? "";
   }
   if (env.AI) {
     const out = await env.AI.run(env.AIME_LLM_MODEL || DEFAULT_MODEL, { messages, max_tokens: maxTokens });
@@ -256,7 +264,7 @@ export class EmailAgent extends Agent {
 
 // Who is calling? The dashboard password is the owner. Otherwise the user name is an agent's
 // name and the password is that agent's own key (scoped to that agent's mailbox).
-async function whoAmI(request, env) {
+async function whoAmI(request, env, agents = AGENTS) {
   if (checkAuth(request, env)) return { role: "owner" };
   const h = request.headers.get("authorization") || "";
   const m = /^Basic\s+(.+)$/i.exec(h);
@@ -264,8 +272,8 @@ async function whoAmI(request, env) {
   let dec = ""; try { dec = atob(m[1]); } catch (e) { return null; }
   const at = dec.indexOf(":"); if (at < 0) return null;
   const name = dec.slice(0, at).toLowerCase(), key = dec.slice(at + 1);
-  if (!AGENTS.includes(name)) return null;
-  try { if (await verifyAgentKey(env.DB, name, key)) return { role: "agent", name }; } catch (e) {}
+  if (!agents.includes(name)) return null;
+  try { if (await verifyAgentKey(env.DB, name, key, agents)) return { role: "agent", name }; } catch (e) {}
   return null;
 }
 // One mailbox: aime@<your-domain> lands here; the local part is the inbox id.
@@ -273,12 +281,15 @@ export default {
   async email(message, env, ctx) {
     const domain = env.AIME_DOMAIN || "agents.luminousworksllc.com";
     const box = localPart(message.to);
-    if (AGENTS.includes(box)) {
+    // The crew roster is per customer (Settings or AIME_AGENTS), so read it first.
+    let agents = AGENTS;
+    try { agents = await roster(env.DB, env); } catch (e) {}
+    if (agents.includes(box)) {
       // A personal agent mailbox: store it, never auto-reply. The agent reads it
       // (and decides whether to answer) on its own.
       let extra = [];
       try { extra = (await listAllow(env.DB)).map((r) => r.addr); } catch (e) {}
-      const r = await receive({ env, message, domain, owner: env.AIME_OWNER || "owner@luminousworksllc.com", extra, parse: (raw) => PostalMime.parse(raw) });
+      const r = await receive({ env, message, domain, owner: env.AIME_OWNER || "owner@luminousworksllc.com", extra, agents, parse: (raw) => PostalMime.parse(raw) });
       if (!r.stored) {
         try { await logEvent(env.DB, { kind: "dropped", sender: message.from, reason: box + ":" + r.reason }); } catch (e) {}
       }
@@ -299,9 +310,11 @@ export default {
           headers: { "www-authenticate": 'Basic realm="AIME", charset="UTF-8"' },
         });
       }
-      // The crew card shows the brain that actually answers mail: the configured
-      // OpenAI-compatible model when AIME_LLM_URL is set, else Workers AI.
-      const brain = env.AIME_LLM_URL ? (env.AIME_LLM_MODEL || "custom endpoint") : "Workers AI";
+      // The crew card shows the brain that actually answers mail: the model set in
+      // Settings (or AIME_LLM_URL), else Workers AI.
+      let mc = { url: env.AIME_LLM_URL, model: env.AIME_LLM_MODEL };
+      try { mc = await modelConfig(env.DB, env); } catch (e) {}
+      const brain = mc.url ? (mc.model || "custom endpoint") : "Workers AI";
       // One source of truth for the version: package.json, injected at build time by wrangler.
       const version = typeof __AIME_VERSION__ === "string" ? __AIME_VERSION__ : "0.1.0";
       return new Response(url.pathname === "/classic" ? renderDashboard() : renderConsole(brain, version), {
@@ -309,12 +322,15 @@ export default {
       });
     }
     if (url.pathname.startsWith("/api/")) {
-      const who = await whoAmI(request, env);
+      let agents = AGENTS;
+      try { agents = await roster(env.DB, env); } catch (e) {}
+      const who = await whoAmI(request, env, agents);
       if (!who) return new Response("auth required", { status: 401 });
-      if (url.pathname.startsWith("/api/mail/")) return serveMail(request, env, url, who);
-      if (url.pathname.startsWith("/api/chat/")) return serveChat(request, env, url, who, ctx);
+      if (url.pathname.startsWith("/api/mail/")) return serveMail(request, env, url, who, agents);
+      if (url.pathname.startsWith("/api/chat/")) return serveChat(request, env, url, who, ctx, agents);
       if (who.role !== "owner") return new Response("forbidden", { status: 403 });
-      if (url.pathname.startsWith("/api/keys")) return serveKeys(request, env, url);
+      if (url.pathname.startsWith("/api/settings")) return serveSettings(request, env, url);
+      if (url.pathname.startsWith("/api/keys")) return serveKeys(request, env, url, agents);
       if (url.pathname.startsWith("/api/members") || url.pathname.startsWith("/api/memory") || url.pathname.startsWith("/api/connectors")) return servePeople(request, env, url);
       if (url.pathname.startsWith("/api/voice")) return serveVoice(request, env, url);
       return serveApi(request, env, url);

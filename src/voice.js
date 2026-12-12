@@ -9,6 +9,8 @@
 //
 // The key is read from the environment only, never stored or echoed.
 
+import { voiceConfig } from "./settings.js";
+
 const ELEVEN_API = "https://api.elevenlabs.io/v1/text-to-speech";
 const MAX_TEXT = 5000;
 // A clear, warm default that every ElevenLabs account has.
@@ -29,12 +31,14 @@ export function speechText(raw, max = MAX_TEXT) {
  * Ask ElevenLabs for AIME's voice. Returns { ok, response } where response is the
  * audio Response, or { ok:false, reason, response } with a JSON explanation.
  */
-export async function speak(env, text, { fetchImpl = fetch } = {}) {
+export async function speak(env, text, { fetchImpl = fetch, voice = null } = {}) {
   const say = speechText(text);
   if (!say) return { ok: false, reason: "empty", response: json({ ok: false, reason: "empty" }, 400) };
-  const key = String((env && env.ELEVENLABS_API_KEY) || "").trim();
-  if (!key) return { ok: false, reason: "no-key", response: json({ ok: false, reason: "no-key", hint: "Set ELEVENLABS_API_KEY to give AIME an ElevenLabs voice." }, 503) };
-  const id = encodeURIComponent(voiceId(env));
+  // Settings saved in the app win over the environment (see src/settings.js).
+  const v = voice || { id: "", key: (env && env.ELEVENLABS_API_KEY) || "" };
+  const key = String(v.key || "").trim();
+  if (!key) return { ok: false, reason: "no-key", response: json({ ok: false, reason: "no-key", hint: "Set a voice key in Settings (or ELEVENLABS_API_KEY) to give AIME an ElevenLabs voice." }, 503) };
+  const id = encodeURIComponent(String(v.id || "").trim() || DEFAULT_VOICE);
   let r;
   try {
     r = await fetchImpl(`${ELEVEN_API}/${id}?output_format=mp3_44100_128`, {
@@ -58,11 +62,15 @@ export async function serveVoice(request, env, url) {
     let b = null;
     try { b = await request.json(); } catch (e) {}
     const text = speechText(b && (b.text || b.body));
-    const out = await speak(env, text);
+    let v = null;
+    try { v = await voiceConfig(env.DB, env); } catch (e) {}
+    const out = await speak(env, text, { voice: v });
     return out.response;
   }
   if (url.pathname === "/api/voice" && request.method === "GET") {
-    return json({ ok: true, elevenlabs: Boolean(env && env.ELEVENLABS_API_KEY), voice: voiceId(env) });
+    let v = { id: "", key: (env && env.ELEVENLABS_API_KEY) || "" };
+    try { v = await voiceConfig(env.DB, env); } catch (e) {}
+    return json({ ok: true, elevenlabs: Boolean(v.key), voice: v.id || DEFAULT_VOICE });
   }
   return json({ error: "not found" }, 404);
 }
