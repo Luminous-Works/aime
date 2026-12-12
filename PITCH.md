@@ -24,6 +24,31 @@ So I built AIME, an assistant that lives in my mail. It answers what it can, kee
 
 I get my time back. That's the whole point.
 
+## Pricing
+
+Two tiers, paid from day one. The free path is self-hosting; hosted starts at $10.
+
+**AIME Personal, $10/month**
+- One address, yours, running on SubQ Savant's long context.
+- The gatekeeper: strangers get an acknowledgement, only people you approve reach you.
+- Memory of the people you correspond with: preferences, commitments, what they asked for last time.
+- It answers what it can and hands you only what needs you.
+- The dashboard: crew mail unread-first, who's waiting, and what it remembers about them.
+
+**AIME Executive, $20/month**
+- Everything in Personal, plus:
+- Multiple addresses: your company domain, aliases, and mailboxes for your agents.
+- A higher daily reply cap and priority on the brain.
+- Deeper memory: more facts per person, kept longer.
+- Scoped API keys, so agents can send and read mail without full access.
+- Full history and export, for the paper trail a business needs.
+
+The $10 tier is the wedge: a solo researcher or founder replaces an hour of triage a day. The $20 tier is the same person once their agents and their company start using the inbox too. Both are priced under the cost of a mistake: a missed opportunity in an unread thread.
+
+## Where it launches
+
+AI Lounge, the founders-and-builders network, is where the first paying users and the investors who back them already read each other. Post the real inbox going from 150 unread to 3 that need you, link the repo, and let the demo do the selling.
+
 ## The tagline
 
 **AIME: your time back, one letter at a time.**
