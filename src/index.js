@@ -314,7 +314,7 @@ export default {
       if (url.pathname.startsWith("/api/chat/")) return serveChat(request, env, url, who, ctx);
       if (who.role !== "owner") return new Response("forbidden", { status: 403 });
       if (url.pathname.startsWith("/api/keys")) return serveKeys(request, env, url);
-      if (url.pathname.startsWith("/api/members") || url.pathname.startsWith("/api/memory")) return servePeople(request, env, url);
+      if (url.pathname.startsWith("/api/members") || url.pathname.startsWith("/api/memory") || url.pathname.startsWith("/api/connectors")) return servePeople(request, env, url);
       return serveApi(request, env, url);
     }
     return (

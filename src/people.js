@@ -1,7 +1,8 @@
 // AIME - the owner's API for People (members) and Memory (facts). Served only to the
 // dashboard password holder; agents and members never reach these routes.
 import { listMembers, setMemberStatus, getMember, MEMBER_STATUS } from "./members.js";
-import { listFacts, rememberFacts, forgetFact, forgetAll, pruneFacts } from "./memory.js";
+import { listFacts, rememberFacts, forgetFact, forgetAll, pruneFacts, factTier, MAX_FACTS_PER_PERSON } from "./memory.js";
+import { vaultToFacts } from "./connectors.js";
 
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", charset: "utf-8", "cache-control": "no-store" } });
 
@@ -22,7 +23,8 @@ export async function servePeople(request, env, url) {
     return json((await getMember(env.DB, url.searchParams.get("addr") || "")) || null);
   }
   if (p === "/api/memory" && request.method === "GET") {
-    return json(await listFacts(env.DB, url.searchParams.get("addr") || ""));
+    const limit = url.searchParams.get("limit");
+    return json(await listFacts(env.DB, url.searchParams.get("addr") || "", limit ? Number(limit) : undefined));
   }
   // Add facts by hand (seeding from The Genesis Vault, or anything Tony wants AIME to keep).
   if (p === "/api/memory" && request.method === "POST") {
@@ -36,6 +38,30 @@ export async function servePeople(request, env, url) {
     if (id) await forgetFact(env.DB, addr, id);
     else await forgetAll(env.DB, addr);
     return json({ ok: true });
+  }
+  // Obsidian connector: the client sends the vault's notes [{path, content}], the worker
+  // turns them into facts (see connectors.js) and remembers them under one address.
+  if (p === "/api/connectors/obsidian" && request.method === "POST") {
+    const b = await body();
+    const files = Array.isArray(b.files) ? b.files : [];
+    if (!files.length) return json({ error: "no files" }, 400);
+    const addr = b.addr || "";
+    const facts = vaultToFacts(files);
+    // A vault is much bigger than a mailbox's memory; keep enough for the whole brain,
+    // since the prompt only ever shows the best 12 (memory.renderFacts).
+    const cap = Math.max(MAX_FACTS_PER_PERSON, Number(b.cap) || 500);
+    let added = 0;
+    // rememberFacts takes five at a time; the highest tier goes in first (profile, then
+    // guidance, then notes) so a capped memory keeps who Tony is over any project note.
+    facts.sort((x, y) => factTier(x.source) - factTier(y.source));
+    // rememberFacts stores one source per batch, so batch by source.
+    for (let i = 0; i < facts.length; ) {
+      const source = facts[i].source;
+      const run = [];
+      while (i < facts.length && facts[i].source === source && run.length < 5) run.push(facts[i++].fact);
+      added += await rememberFacts(env.DB, addr, run, source, cap);
+    }
+    return json({ ok: true, notes: files.length, facts: facts.length, added });
   }
   if (p === "/api/memory/prune" && request.method === "POST") {
     await pruneFacts(env.DB);
