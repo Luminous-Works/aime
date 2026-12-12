@@ -16,6 +16,7 @@ import { classifySender, getMember, recordJoin, markJoinReplied, joinReplyAllowe
 import { parseFacts, rememberFacts, listFacts, renderFacts, EXTRACT_PROMPT } from "./memory.js";
 import { servePeople } from "./people.js";
 import { serveMcp, listServers, scopedTools, runTool, resultText } from "./mcp.js";
+import { serveInboxes } from "./inboxes.js";
 import { serveVoice } from "./voice.js";
 import { roster, modelConfig, serveSettings } from "./settings.js";
 
@@ -358,6 +359,11 @@ export default {
       // MCP is scoped per agent, so it is served before the owner-only gate below:
       // an agent may list and call only the servers its scope allows.
       if (url.pathname.startsWith("/api/mcp/")) return serveMcp(request, env, url, who);
+      // Inboxes: an agent sees only its own mailbox; accounts are owner-managed.
+      if (url.pathname.startsWith("/api/inboxes")) {
+        const me = who.role === "owner" ? "owner" : who.name || "";
+        return serveInboxes(request, env, url, who, agents, (c) => runTool(env.DB, env, { agent: me, server: c.server, tool: c.tool, args: c.args }));
+      }
       if (who.role !== "owner") return new Response("forbidden", { status: 403 });
       if (url.pathname.startsWith("/api/settings")) return serveSettings(request, env, url);
       if (url.pathname.startsWith("/api/keys")) return serveKeys(request, env, url, agents);
