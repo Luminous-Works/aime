@@ -1,0 +1,303 @@
+// AIME - the MCP client. Model Context Protocol servers (Stripe, Gmail, Calendar,
+// Atlassian, a local Docker gateway...) speak JSON-RPC 2.0 over HTTP. One server can
+// serve many clients at once, so the registry lives here once, in D1, and every agent
+// on this server can reach the same server through it - subject to agent scoping.
+//
+// Pure pieces (the JSON-RPC envelopes, the registry shaping, the scope check) live
+// here and are tested in plain Node; the network call and D1 are thin wrappers.
+// Credentials never live in D1: an MCP_AUTH_<NAME> Worker secret holds each token,
+// and the registry row only names the header and the secret.
+
+export const MCP_PROTOCOL_VERSION = "2025-06-18";
+export const MCP_MAX_BODY = 512 * 1024; // a tool result bigger than this is a bug, not a reply
+export const MCP_TIMEOUT_MS = 20000;
+
+const json = (o, s = 200) =>
+  new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+// ---------- pure: JSON-RPC ----------
+
+let seq = 0;
+export function rpc(id, method, params) {
+  const msg = { jsonrpc: "2.0", id, method };
+  if (params !== undefined) msg.params = params;
+  return msg;
+}
+
+// The initialize handshake every MCP server expects first.
+export function initRequest(id = ++seq) {
+  return rpc(id, "initialize", {
+    protocolVersion: MCP_PROTOCOL_VERSION,
+    capabilities: {},
+    clientInfo: { name: "AIME", version: "0.1.0" },
+  });
+}
+
+// Parse one JSON-RPC response body. Returns { ok, result } or { ok:false, error }.
+// An MCP server may answer a batch (an array); the first matching id wins.
+export function parseRpc(raw, id) {
+  let j = null;
+  try { j = JSON.parse(String(raw || "")); } catch (e) { return { ok: false, error: "bad json" }; }
+  const one = Array.isArray(j) ? j.find((x) => x && x.id === id) || j[0] : j;
+  if (!one || typeof one !== "object") return { ok: false, error: "empty response" };
+  if (one.error) return { ok: false, error: String(one.error.message || one.error.code || "rpc error") };
+  return { ok: true, result: one.result };
+}
+
+// ---------- pure: the registry ----------
+
+// A server name: safe as a D1 key suffix and as part of a Worker secret name.
+export const MCP_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
+export const MCP_MAX_SERVERS = 16;
+
+/**
+ * Clean one registry row. `agents` is the allowlist of crew agents (names from the
+ * roster); empty means every agent on the server may use it.
+ * Returns { ok, server } or { ok:false, error }.
+ */
+export function parseServer(input) {
+  const b = input && typeof input === "object" ? input : {};
+  const name = String(b.name || "").trim().toLowerCase();
+  if (!MCP_NAME.test(name)) return { ok: false, error: "bad name" };
+  const url = String(b.url || "").trim();
+  if (!/^https?:\/\//i.test(url)) return { ok: false, error: "url must start with http:// or https://" };
+  const header = String(b.auth_header || "").trim();
+  if (header && !/^[A-Za-z][A-Za-z0-9-]*$/.test(header)) return { ok: false, error: "bad auth header" };
+  const agents = [...new Set((Array.isArray(b.agents) ? b.agents : []).map((a) => String(a).trim().toLowerCase()).filter((a) => MCP_NAME.test(a)))];
+  return {
+    ok: true,
+    server: {
+      name,
+      url,
+      auth_header: header,
+      // The Worker secret that holds this server's token, derived from the name.
+      secret: "MCP_AUTH_" + name.toUpperCase().replace(/-/g, "_"),
+      agents,
+      enabled: b.enabled !== false,
+    },
+  };
+}
+
+/**
+ * May `agent` use `server`? The owner may; an agent only when the server is enabled
+ * and either has no allowlist (shared with every agent) or names that agent.
+ * Returns { ok, reason }.
+ */
+export function canUse(server, agent) {
+  if (!server) return { ok: false, reason: "unknown-server" };
+  if (agent === "owner") return server.enabled === false ? { ok: false, reason: "disabled" } : { ok: true };
+  if (server.enabled === false) return { ok: false, reason: "disabled" };
+  const list = Array.isArray(server.agents) ? server.agents : [];
+  if (!list.length) return { ok: true };
+  return list.includes(String(agent || "").toLowerCase()) ? { ok: true } : { ok: false, reason: "not-allowed" };
+}
+
+// The tool names an agent may see: "server.tool" for each server it can use.
+export function scopedTools(servers, agent) {
+  const out = [];
+  (Array.isArray(servers) ? servers : []).forEach((s) => {
+    if (!canUse(s, agent).ok) return;
+    (Array.isArray(s.tools) ? s.tools : []).forEach((t) => out.push({ server: s.name, tool: t.name, description: t.description || "" }));
+  });
+  return out;
+}
+
+// ---------- network ----------
+
+// One JSON-RPC call to an MCP server. `token` is the secret value (never logged).
+// Best effort on headers: servers that need none get none.
+export async function callMcp(server, method, params, token, { id = ++seq, timeoutMs = MCP_TIMEOUT_MS } = {}) {
+  const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+  if (server.auth_header && token) headers[server.auth_header.toLowerCase()] = token.startsWith("Bearer ") ? token : "Bearer " + token;
+  const body = JSON.stringify(rpc(id, method, params));
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(server.url, { method: "POST", headers, body, signal: ctrl.signal });
+    const text = (await r.text()).slice(0, MCP_MAX_BODY);
+    if (!r.ok) return { ok: false, error: "http " + r.status };
+    // Streamable HTTP may answer as SSE: keep the last data: line that parses.
+    if (/text\/event-stream/i.test(r.headers.get("content-type") || "")) {
+      const lines = text.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim());
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const p = parseRpc(lines[i], id);
+        if (p.ok) return p;
+      }
+      return { ok: false, error: "no rpc data in stream" };
+    }
+    return parseRpc(text, id);
+  } catch (e) {
+    return { ok: false, error: e && e.name === "AbortError" ? "timeout" : String((e && e.message) || e) };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// Handshake then list tools. Returns { ok, tools } or { ok:false, error }.
+export async function listServerTools(server, token) {
+  const init = await callMcp(server, "initialize", initRequest().params, token);
+  if (!init.ok) return init;
+  const tools = await callMcp(server, "tools/list", {}, token);
+  if (!tools.ok) return tools;
+  const rows = (tools.result && Array.isArray(tools.result.tools) ? tools.result.tools : [])
+    .map((t) => ({ name: String(t && t.name || "").slice(0, 120), description: String(t && t.description || "").slice(0, 400) }))
+    .filter((t) => t.name);
+  return { ok: true, tools: rows };
+}
+
+// ---------- D1 ----------
+
+let ready = false;
+export async function ensureMcp(db) {
+  if (ready || !db) return;
+  await db.prepare("CREATE TABLE IF NOT EXISTS mcp_servers (name TEXT PRIMARY KEY, url TEXT NOT NULL, auth_header TEXT, agents TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1, tools TEXT NOT NULL DEFAULT '[]', synced_at TEXT, added_at TEXT NOT NULL)").run();
+  // One row per tool call: who called, through which server, which tool, and the outcome.
+  await db.prepare("CREATE TABLE IF NOT EXISTS mcp_calls (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, server TEXT NOT NULL, tool TEXT NOT NULL, ok INTEGER NOT NULL, detail TEXT, created_at TEXT NOT NULL)").run();
+  ready = true;
+}
+
+const rowToServer = (r) => ({
+  name: r.name,
+  url: r.url,
+  auth_header: r.auth_header || "",
+  // The Worker secret name is derived, not stored, so a row read back from D1
+  // still knows where its token lives.
+  secret: "MCP_AUTH_" + String(r.name || "").toUpperCase().replace(/-/g, "_"),
+  agents: String(r.agents || "").split(",").filter(Boolean),
+  enabled: !!r.enabled,
+  tools: (() => { try { return JSON.parse(r.tools || "[]"); } catch (e) { return []; } })(),
+  synced_at: r.synced_at || null,
+});
+
+export async function listServers(db) {
+  await ensureMcp(db);
+  const { results } = await db.prepare("SELECT name, url, auth_header, agents, enabled, tools, synced_at FROM mcp_servers ORDER BY name").all();
+  return (results || []).map(rowToServer);
+}
+
+export async function getServer(db, name) {
+  await ensureMcp(db);
+  const row = await db.prepare("SELECT name, url, auth_header, agents, enabled, tools, synced_at FROM mcp_servers WHERE name = ?").bind(String(name)).first();
+  return row ? rowToServer(row) : null;
+}
+
+// Add or update one server. The token, if given, is written into the row's
+// auth_header choice but never stored: only the Worker secret holds it.
+export async function saveServer(db, server) {
+  await ensureMcp(db);
+  const now = new Date().toISOString();
+  await db
+    .prepare("INSERT INTO mcp_servers (name, url, auth_header, agents, enabled, added_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET url = excluded.url, auth_header = excluded.auth_header, agents = excluded.agents, enabled = excluded.enabled")
+    .bind(server.name, server.url, server.auth_header || "", (server.agents || []).join(","), server.enabled ? 1 : 0, now)
+    .run();
+  return getServer(db, server.name);
+}
+
+export async function removeServer(db, name) {
+  await ensureMcp(db);
+  await db.prepare("DELETE FROM mcp_servers WHERE name = ?").bind(String(name)).run();
+  return { ok: true };
+}
+
+export async function saveTools(db, name, tools) {
+  await ensureMcp(db);
+  await db.prepare("UPDATE mcp_servers SET tools = ?, synced_at = ? WHERE name = ?").bind(JSON.stringify(tools || []), new Date().toISOString(), String(name)).run();
+}
+
+export async function logMcpCall(db, { agent, server, tool, ok, detail }) {
+  if (!db) return;
+  await ensureMcp(db);
+  await db.prepare("INSERT INTO mcp_calls (agent, server, tool, ok, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(String(agent || ""), String(server || ""), String(tool || ""), ok ? 1 : 0, String(detail || "").slice(0, 300), new Date().toISOString())
+    .run();
+}
+
+export async function recentMcpCalls(db, limit = 50) {
+  await ensureMcp(db);
+  const { results } = await db.prepare("SELECT agent, server, tool, ok, detail, created_at FROM mcp_calls ORDER BY id DESC LIMIT ?").bind(Number(limit) || 50).all();
+  return results || [];
+}
+
+// The secret for a server, from the Worker environment (MCP_AUTH_<NAME>).
+export function serverToken(env, server) {
+  return (env && server && env[server.secret || "MCP_AUTH_" + String(server.name).toUpperCase().replace(/-/g, "_")]) || "";
+}
+
+// ---------- routes ----------
+
+/**
+ * Route /api/mcp. The owner manages servers; an agent lists what it may use and
+ * calls a tool. `who` is { role, name } from index.js whoAmI.
+ */
+export async function serveMcp(request, env, url, who) {
+  const db = env.DB;
+  const p = url.pathname;
+  const me = who && who.role === "agent" ? who.name : "owner";
+  const body = async () => { try { return await request.json(); } catch (e) { return {}; } };
+
+  // Servers: owner only, and never with the token in the response.
+  if (p === "/api/mcp/servers" && request.method === "GET") {
+    if (me !== "owner") return json({ error: "forbidden" }, 403);
+    const servers = await listServers(db);
+    return json(servers.map((s) => ({ ...s, token_set: Boolean(serverToken(env, s)) })));
+  }
+  if (p === "/api/mcp/servers" && request.method === "POST") {
+    if (me !== "owner") return json({ error: "forbidden" }, 403);
+    const parsed = parseServer(await body());
+    if (!parsed.ok) return json({ error: parsed.error }, 400);
+    const existing = await listServers(db);
+    if (!existing.some((s) => s.name === parsed.server.name) && existing.length >= MCP_MAX_SERVERS) return json({ error: "too many servers" }, 400);
+    const saved = await saveServer(db, parsed.server);
+    return json({ ok: true, server: { ...saved, token_set: Boolean(serverToken(env, saved)) } });
+  }
+  if (p === "/api/mcp/servers" && request.method === "DELETE") {
+    if (me !== "owner") return json({ error: "forbidden" }, 403);
+    return json(await removeServer(db, url.searchParams.get("name") || ""));
+  }
+
+  // What this caller may use: an agent sees only its own scoped tools.
+  if (p === "/api/mcp/tools" && request.method === "GET") {
+    const servers = await listServers(db);
+    return json(scopedTools(servers, me));
+  }
+
+  // Sync a server's tool list (owner only: it fetches from the server once).
+  if (p === "/api/mcp/sync" && request.method === "POST") {
+    if (me !== "owner") return json({ error: "forbidden" }, 403);
+    const name = String((await body()).name || "");
+    const server = await getServer(db, name);
+    if (!server) return json({ error: "unknown server" }, 404);
+    const tok = serverToken(env, server);
+    if (server.auth_header && !tok) return json({ error: "no token: set " + server.secret + " as a Worker secret" }, 400);
+    const r = await listServerTools(server, tok);
+    if (!r.ok) return json({ error: r.error }, 502);
+    await saveTools(db, name, r.tools);
+    return json({ ok: true, tools: r.tools.length });
+  }
+
+  // Call a tool: {"server":"stripe","tool":"create_invoice","args":{...}}
+  if (p === "/api/mcp/call" && request.method === "POST") {
+    const b = await body();
+    const server = await getServer(db, String(b.server || ""));
+    const scope = canUse(server, me);
+    if (!scope.ok) {
+      await logMcpCall(db, { agent: me, server: String(b.server || ""), tool: String(b.tool || ""), ok: false, detail: scope.reason });
+      return json({ error: scope.reason }, scope.reason === "unknown-server" ? 404 : 403);
+    }
+    const known = (server.tools || []).some((t) => t.name === b.tool);
+    if (!known) return json({ error: "unknown tool (sync the server first)" }, 400);
+    const tok = serverToken(env, server);
+    if (server.auth_header && !tok) return json({ error: "no token: set " + server.secret + " as a Worker secret" }, 400);
+    const r = await callMcp(server, "tools/call", { name: String(b.tool), arguments: b.args && typeof b.args === "object" ? b.args : {} }, tok);
+    await logMcpCall(db, { agent: me, server: server.name, tool: String(b.tool), ok: r.ok, detail: r.ok ? "" : r.error });
+    if (!r.ok) return json({ error: r.error }, 502);
+    return json({ ok: true, result: r.result });
+  }
+
+  // The call log: owner sees all, an agent sees its own.
+  if (p === "/api/mcp/calls" && request.method === "GET") {
+    const rows = await recentMcpCalls(db, Number(url.searchParams.get("limit")) || 50);
+    return json(me === "owner" ? rows : rows.filter((r) => r.agent === me));
+  }
+  return json({ error: "not found" }, 404);
+}

@@ -264,6 +264,7 @@ AIME_LLM_MODEL    the model name exactly as the provider lists it</pre>
     </div>
     <div class="hrow">
       <b>Your voice</b>
+      <p>MCP servers (Stripe, Gmail, Calendar, Atlassian…) are managed from the API: <code>POST /api/mcp/servers</code> with <code>{"name":"stripe","url":"https://…","auth_header":"Authorization","agents":["claude"]}</code> adds one; an empty <code>agents</code> list shares it with every agent. Each token lives in a Worker secret named <code>MCP_AUTH_&lt;NAME&gt;</code>, never in the database. <code>POST /api/mcp/sync</code> fetches the server's tools, and <code>POST /api/mcp/call</code> runs one; every call is logged.</p>
       <p>In AIME Chat, press the speaker button to hear AIME's replies read aloud (your browser's own voices, no key needed), or the one next to a message to hear that message. For a polished voiceover, set <code>ELEVENLABS_API_KEY</code> (optionally <code>AIME_VOICE_ID</code>) and use <code>/api/voice/speak</code> with <code>{ "text": "…" }</code>; the reply is an audio file. Never share a key in a message.</p>
     </div>
   </section>

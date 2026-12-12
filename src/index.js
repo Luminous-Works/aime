@@ -15,6 +15,7 @@ import { localPart, receive, serveMail, serveKeys, verifyAgentKey, putMail, isAg
 import { classifySender, getMember, recordJoin, markJoinReplied, joinReplyAllowed, joinReplyText, isServiceAddress, memberUsageAllowed, countPending } from "./members.js";
 import { parseFacts, rememberFacts, listFacts, renderFacts, EXTRACT_PROMPT } from "./memory.js";
 import { servePeople } from "./people.js";
+import { serveMcp } from "./mcp.js";
 import { serveVoice } from "./voice.js";
 import { roster, modelConfig, serveSettings } from "./settings.js";
 
@@ -328,6 +329,9 @@ export default {
       if (!who) return new Response("auth required", { status: 401 });
       if (url.pathname.startsWith("/api/mail/")) return serveMail(request, env, url, who, agents);
       if (url.pathname.startsWith("/api/chat/")) return serveChat(request, env, url, who, ctx, agents);
+      // MCP is scoped per agent, so it is served before the owner-only gate below:
+      // an agent may list and call only the servers its scope allows.
+      if (url.pathname.startsWith("/api/mcp/")) return serveMcp(request, env, url, who);
       if (who.role !== "owner") return new Response("forbidden", { status: 403 });
       if (url.pathname.startsWith("/api/settings")) return serveSettings(request, env, url);
       if (url.pathname.startsWith("/api/keys")) return serveKeys(request, env, url, agents);
