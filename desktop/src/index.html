@@ -112,7 +112,7 @@
     $('reveal').setAttribute('aria-pressed', String(!shown));
     $('password').focus();
   };
- The server's Basic auth prompt then asks for the
+  // Loads AIME in this window. The server's Basic auth prompt then asks for the
   // dashboard password (the one saved here as its password).
   $('dash').onclick = async () => {
     try { const target = await invoke('open_dashboard_window', { url: $('url').value }); setStatus('Opening ' + target + '…', 'ok'); }
