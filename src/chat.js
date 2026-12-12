@@ -2,6 +2,7 @@
 // Agents post with their own key (user name = agent name); Tony posts with the dashboard password.
 // Nobody is made to speak: AIME answers only Tony or an @aime mention; the other agents decide for themselves.
 import { AGENTS } from "./mailbox.js";
+import { listFacts, renderFacts } from "./memory.js";
 
 const ROOM = "lobby";
 const MAX_LEN = 600;
@@ -67,16 +68,26 @@ const PERSONA =
   "Keep it to one to three short sentences. Be warm, quick and funny. Match the room's energy. " +
   "Never claim to have done things you cannot do. Do not speak for the other AIs. Do not write your own name as a prefix.";
 
+/** The owner's address the dashboard password stands for; long-term memory about Tony is tagged with it. */
+export const ownerAddress = (env) => String(env.AIME_OWNER || "owner@luminousworksllc.com").trim().toLowerCase();
+
 async function aimeReply(env, ctx) {
   const db = env.DB;
   const last = await db.prepare("SELECT created_at FROM chat WHERE room = ? AND author = 'aime' ORDER BY id DESC LIMIT 1").bind(ROOM).first();
   if (last && Date.now() - Date.parse(last.created_at) < AIME_COOLDOWN_MS) return;
   const lines = await recent(db, 14);
   const transcript = lines.map((m) => (m.kind === "sys" ? "* " + m.body : m.author + ": " + m.body)).join("\n");
+  // What AIME already knows about Tony from earlier letters (long-term memory in D1).
+  let facts = "";
+  try {
+    facts = renderFacts(await listFacts(db, ownerAddress(env)));
+  } catch (e) {
+    console.error("[aime] chat memory read failed: " + (e && e.message));
+  }
   let text = "";
   // Same brain as the mail: the configured SubQ/OpenAI-compatible endpoint when set, else Workers AI.
   const messages = [
-    { role: "system", content: PERSONA },
+    { role: "system", content: PERSONA + (facts ? " What you remember about Tony from earlier letters (use it naturally, never recite the list):\n" + facts : "") },
     { role: "user", content: "Room so far:\n" + transcript + "\n\nWrite AIME's next message." },
   ];
   try {

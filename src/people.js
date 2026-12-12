@@ -1,7 +1,7 @@
 // AIME - the owner's API for People (members) and Memory (facts). Served only to the
 // dashboard password holder; agents and members never reach these routes.
 import { listMembers, setMemberStatus, getMember, MEMBER_STATUS } from "./members.js";
-import { listFacts, forgetFact, forgetAll, pruneFacts } from "./memory.js";
+import { listFacts, rememberFacts, forgetFact, forgetAll, pruneFacts } from "./memory.js";
 
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", charset: "utf-8", "cache-control": "no-store" } });
 
@@ -23,6 +23,12 @@ export async function servePeople(request, env, url) {
   }
   if (p === "/api/memory" && request.method === "GET") {
     return json(await listFacts(env.DB, url.searchParams.get("addr") || ""));
+  }
+  // Add facts by hand (seeding from The Genesis Vault, or anything Tony wants AIME to keep).
+  if (p === "/api/memory" && request.method === "POST") {
+    const b = await body();
+    const facts = Array.isArray(b.facts) ? b.facts : [b.fact];
+    return json({ ok: true, added: await rememberFacts(env.DB, b.addr || "", facts, b.source || "manual") });
   }
   if (p === "/api/memory" && request.method === "DELETE") {
     const addr = url.searchParams.get("addr") || "";
