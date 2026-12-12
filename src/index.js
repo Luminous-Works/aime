@@ -301,7 +301,9 @@ export default {
       // The crew card shows the brain that actually answers mail: the configured
       // OpenAI-compatible model when AIME_LLM_URL is set, else Workers AI.
       const brain = env.AIME_LLM_URL ? (env.AIME_LLM_MODEL || "custom endpoint") : "Workers AI";
-      return new Response(url.pathname === "/classic" ? renderDashboard() : renderConsole(brain), {
+      // One source of truth for the version: package.json, injected at build time by wrangler.
+      const version = typeof __AIME_VERSION__ === "string" ? __AIME_VERSION__ : "0.1.0";
+      return new Response(url.pathname === "/classic" ? renderDashboard() : renderConsole(brain, version), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
       });
     }

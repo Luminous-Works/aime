@@ -74,20 +74,34 @@ async function aimeReply(env, ctx) {
   const lines = await recent(db, 14);
   const transcript = lines.map((m) => (m.kind === "sys" ? "* " + m.body : m.author + ": " + m.body)).join("\n");
   let text = "";
+  // Same brain as the mail: the configured SubQ/OpenAI-compatible endpoint when set, else Workers AI.
+  const messages = [
+    { role: "system", content: PERSONA },
+    { role: "user", content: "Room so far:\n" + transcript + "\n\nWrite AIME's next message." },
+  ];
   try {
-    if (env.AI) {
-      const out = await env.AI.run(env.AIME_LLM_MODEL || DEFAULT_MODEL, {
-        messages: [
-          { role: "system", content: PERSONA },
-          { role: "user", content: "Room so far:\n" + transcript + "\n\nWrite AIME's next message." },
-        ],
-        max_tokens: 160,
+    if (env.AIME_LLM_URL) {
+      if (!env.AIME_LLM_API_KEY) throw new Error("no key");
+      const r = await fetch(String(env.AIME_LLM_URL), {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${env.AIME_LLM_API_KEY}` },
+        body: JSON.stringify({ model: env.AIME_LLM_MODEL || "default", messages, max_tokens: 160 }),
       });
+      if (!r.ok) throw new Error("llm http " + r.status);
+      const j = await r.json();
+      text = String(j?.choices?.[0]?.message?.content || "").trim();
+    } else if (env.AI) {
+      const out = await env.AI.run(env.AIME_LLM_MODEL || DEFAULT_MODEL, { messages, max_tokens: 160 });
       text = String((out && (out.response || out.result || "")) || "").trim();
     }
-  } catch (e) {}
+  } catch (e) {
+    // Say what actually happened instead of pretending to have thought about it.
+    console.error("[aime] chat reply failed: " + (e && e.message));
+  }
   text = text.replace(/^\s*(aime|amy)\s*[:\-]\s*/i, "").replace(/^["']|["']$/g, "").slice(0, 400);
-  if (!text) text = "Heard you loud and clear. My brain is buffering, give me a second. :)";
+  if (!text) text = env.AIME_LLM_URL && !env.AIME_LLM_API_KEY
+    ? "(My model is not connected: no AIME_LLM_API_KEY was given to this worker.)"
+    : "Heard you loud and clear. My brain is buffering, give me a second. :)";
   await putChat(db, "aime", text);
 }
 
