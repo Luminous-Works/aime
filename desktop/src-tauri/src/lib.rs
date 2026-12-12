@@ -114,7 +114,10 @@ async fn fetch_counts(server: &Server) -> Result<(u64, serde_json::Value), Strin
 /// native notification. Returns the total unread.
 fn check(app: &AppHandle, notify: bool) -> Result<u64, String> {
     let state = app.state::<AppState>();
-    let server = state.server.lock().map(|s| s.clone()).unwrap_or_default();
+    let server = {
+        let s = state.server.lock().map(|s| s.clone()).unwrap_or_default();
+        s
+    };
     let prev = state.unread.load(Ordering::SeqCst);
     let (total, _) = tauri::async_runtime::block_on(fetch_counts(&server))?;
     state.unread.store(total, Ordering::SeqCst);
@@ -146,11 +149,12 @@ async fn save_settings(app: AppHandle, server: Server) -> Result<serde_json::Val
     write_settings(&app, &server)?;
     {
         let state = app.state::<AppState>();
-        if let Ok(mut s) = state.server.lock() {
+        // Bind the lock result first so its guard is dropped before `state`.
+        let locked = state.server.lock();
+        if let Ok(mut s) = locked {
             *s = server.clone();
         }
-    }
-    let (total, counts) = fetch_counts(&server).await?;
+    }    let (total, counts) = fetch_counts(&server).await?;
     app.state::<AppState>().unread.store(total, Ordering::SeqCst);
     let _ = app.emit("unread", total);
     Ok(serde_json::json!({ "url": server.url, "unread": total, "counts": counts }))

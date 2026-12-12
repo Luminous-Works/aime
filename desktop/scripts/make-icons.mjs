@@ -1,44 +1,70 @@
-// Draws AIME Desktop's icon with no image library: an RGBA raster of an
-// envelope on the AIME dark background with a green "A", encoded as PNG by hand
-// (zlib is in Node), then written as 32/128/256 px PNGs and a Windows .ico.
+// Draws AIME Desktop's icon with no image library: an RGBA raster of the
+// LUMINA.AEROSPACE lambda brand mark, white and centred, on a rounded tile of
+// Deep Cavity Obsidian - then encoded as PNG by hand (zlib is in Node), and
+// written as 32/128/256/512 px PNGs and a Windows .ico.
 //
 //   node scripts/make-icons.mjs
 //
 // Output: src-tauri/icons/{32x32.png,128x128.png,128x128@2x.png,icon.png,icon.ico}
+// The lambda geometry is components/Lambda Logo/lambda.svg (viewBox 32x32),
+// rasterised here at 4 sub-samples per pixel.
 import { deflateSync } from "node:zlib";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "src-tauri", "icons");
-const BG = [2, 6, 9, 255];        // --bg
-const GREEN = [46, 204, 113, 255]; // --green
-const INK = [232, 244, 237, 255];  // letter paper
+const OBSIDIAN = [2, 6, 9];   // Deep Cavity Obsidian, the ground of the livery
+const LAMBDA = [255, 255, 255]; // the mark is single-colour, currentColor-driven
 
-// A 5x7 glyph for "A", the mark's only letter.
-const A = ["01110", "10001", "10001", "11111", "10001", "10001", "10001"];
+// lambda.svg's silhouette as a path in a 32x32 box: rounded polygon through
+// these points (M 7.05 27.5 ... apex 16.5 4.42 ... right foot 23 27.5 ...
+// inner notch 16.5 17.2 ... 11.95 27.58), each corner rounded by ~1.45.
+const LAMBDA_PTS = [[7.05, 27.5], [16.5, 4.42], [24.05, 26.42], [21.95, 27.58], [16.5, 17.2], [11.95, 27.58]];
+const CORNER = 1.45;
 
+function inPolygon(x, y, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+// Rounded corners: inside the polygon, or within CORNER of an edge segment
+// between two adjacent corners (a cheap stand-in for the path's arc joins).
+function inLambda(x, y) {
+  if (inPolygon(x, y, LAMBDA_PTS)) return true;
+  for (let i = 0; i < LAMBDA_PTS.length; i++) {
+    const [ax, ay] = LAMBDA_PTS[i], [bx, by] = LAMBDA_PTS[(i + 1) % LAMBDA_PTS.length];
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+    if ((x - (ax + t * dx)) ** 2 + (y - (ay + t * dy)) ** 2 <= CORNER * CORNER) return true;
+  }
+  return false;
+}
+
+const SS = 4; // sub-samples per axis
 function render(size) {
   const px = Buffer.alloc(size * size * 4);
-  const put = (x, y, c) => { const i = (y * size + x) * 4; px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = c[3]; };
-  const s = size / 32; // everything below is laid out on a 32-unit grid
-  const inRound = (x, y, x0, y0, x1, y1, r) => {
-    if (x < x0 || y < y0 || x >= x1 || y >= y1) return false;
-    const cx = Math.min(Math.max(x, x0 + r), x1 - r), cy = Math.min(Math.max(y, y0 + r), y1 - r);
-    return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
-  };
+  const s = size / 32;
+  const radius = 7 * s;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const u = x / s, v = y / s; // 32-unit coordinates
-    if (!inRound(u, v, 0, 0, 32, 32, 7)) { put(x, y, [0, 0, 0, 0]); continue; }
-    put(x, y, BG);
-    // Envelope: 8..24 wide, 9..23 tall.
-    const inEnv = inRound(u, v, 8, 9, 24, 23, 1.2);
-    const flap = v >= 9 && v <= 16 && Math.abs(u - 16) <= (v - 9) * 0.86 + 0.8;
-    if (inEnv && !flap) put(x, y, INK);
-    // The green "A" on the paper part of the envelope, below the flap.
-    const gx = 13.6, gy = 16.4, gw = 4.8 / 5, gh = 6.2 / 7; // glyph cell size
-    const col = Math.floor((u - gx) / gw), row = Math.floor((v - gy) / gh);
-    if (col >= 0 && col < 5 && row >= 0 && row < 7 && A[row][col] === "1" && inEnv) put(x, y, GREEN);
+    let tile = 0, mark = 0;
+    for (let sy = 0; sy < SS; sy++) for (let sx = 0; sx < SS; sx++) {
+      const fx = x + (sx + 0.5) / SS, fy = y + (sy + 0.5) / SS;
+      // rounded square: distance to the inner rectangle of the tile
+      const qx = Math.abs(fx - size / 2) - (size / 2 - radius), qy = Math.abs(fy - size / 2) - (size / 2 - radius);
+      const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - radius;
+      if (outside > 0) continue;
+      tile++;
+      if (inLambda(fx / s, fy / s)) mark++;
+    }
+    const n = SS * SS;
+    const a = Math.round((tile / n) * 255);
+    const m = tile ? mark / tile : 0;
+    const i = (y * size + x) * 4;
+    for (let c = 0; c < 3; c++) px[i + c] = Math.round(OBSIDIAN[c] * (1 - m) + LAMBDA[c] * m);
+    px[i + 3] = a;
   }
   return px;
 }
