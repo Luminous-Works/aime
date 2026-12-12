@@ -89,3 +89,4 @@ npm test
 ## Deploy
 
 See [DEPLOY.md](DEPLOY.md). Agents: see [AGENT_GUIDE.md](AGENT_GUIDE.md).
+MCP servers and the Docker gateway: see [docs/MCP.md](docs/MCP.md).
