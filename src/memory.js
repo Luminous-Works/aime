@@ -38,8 +38,13 @@ export function normalizeFact(f) {
 }
 
 // Newest first, never more than MAX_FACTS_IN_PROMPT lines. Empty when there is nothing.
+// Identity facts (source "profile", e.g. "Tony is a singer") are kept ahead of the rest:
+// with the cap full, a learned detail must never push who the person is out of the prompt.
 export function renderFacts(facts) {
-  const rows = (Array.isArray(facts) ? facts : []).filter((f) => f && f.fact).slice(0, MAX_FACTS_IN_PROMPT);
+  const all = (Array.isArray(facts) ? facts : []).filter((f) => f && f.fact);
+  const profile = all.filter((f) => f.source === "profile");
+  const rest = all.filter((f) => f.source !== "profile");
+  const rows = profile.concat(rest).slice(0, MAX_FACTS_IN_PROMPT);
   if (!rows.length) return "";
   return rows.map((f) => "- " + f.fact).join("\n");
 }
@@ -83,7 +88,7 @@ export async function listFacts(db, addr, limit = MAX_FACTS_PER_PERSON) {
   await ensureMemories(db);
   const a = canonicalAddress(addr);
   if (!a) return [];
-  const { results } = await db.prepare("SELECT id, fact, created_at, last_seen FROM memories WHERE addr = ? ORDER BY id DESC LIMIT ?").bind(a, Math.min(Number(limit) || MAX_FACTS_PER_PERSON, 200)).all();
+  const { results } = await db.prepare("SELECT id, fact, source, created_at, last_seen FROM memories WHERE addr = ? ORDER BY id DESC LIMIT ?").bind(a, Math.min(Number(limit) || MAX_FACTS_PER_PERSON, 200)).all();
   return results || [];
 }
 export async function forgetFact(db, addr, id) {
