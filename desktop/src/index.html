@@ -57,6 +57,7 @@
   <div class="btns">
     <button class="primary" id="save">Save and connect</button>
     <button id="check">Check now</button>
+    <button id="dash">Open dashboard</button>
   </div>
   <div id="status"></div>
   <div class="card" id="counts"></div>
@@ -91,6 +92,11 @@
   $('check').onclick = async () => {
     setStatus('Checking…');
     try { const n = await invoke('check_now'); setStatus(n + ' unread.', 'ok'); }
+    catch (e) { setStatus(String(e), 'bad'); }
+  };
+
+  $('dash').onclick = async () => {
+    try { await invoke('open_in_browser'); setStatus('Opened in your browser.', 'ok'); }
     catch (e) { setStatus(String(e), 'bad'); }
   };
 

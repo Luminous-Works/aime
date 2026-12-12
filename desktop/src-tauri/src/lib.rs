@@ -25,6 +25,7 @@ use tauri::{
     AppHandle, Emitter, Manager, State,
 };
 use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_opener::OpenerExt;
 
 /// How often the shell asks the server for unread counts.
 const POLL_SECS: u64 = 60;
@@ -177,11 +178,35 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+/// Open the AIME dashboard (the server's own web UI) in the default browser.
+fn open_dashboard(app: &AppHandle) -> Result<(), String> {
+    let base = {
+        let state = app.state::<AppState>();
+        let s = state.server.lock().map(|s| s.clone()).unwrap_or_default();
+        s.url
+    };
+    let base = normalize_url(&base);
+    if base.is_empty() {
+        show_main(app);
+        return Err("Set your AIME server address first.".into());
+    }
+    app.opener()
+        .open_url(base.clone(), None::<String>)
+        .map_err(|e| format!("Cannot open {base}: {e}"))
+}
+
+#[tauri::command]
+fn open_in_browser(app: AppHandle) -> Result<(), String> {
+    open_dashboard(&app)
+}
+
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open AIME", true, None::<&str>)?;
+    let dash = MenuItem::with_id(app, "dashboard", "Open dashboard in browser", true, None::<&str>)?;
     let check_item = MenuItem::with_id(app, "check", "Check mail now", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &check_item, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &dash, &check_item, &quit])?;
+    // The go-dashboard event tells the setup window to switch to its dashboard button.
     let mut builder = TrayIconBuilder::with_id("main")
         .tooltip("AIME Desktop")
         .menu(&menu)
@@ -190,6 +215,9 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "open" => {
                 show_main(app);
                 let _ = app.emit("go-dashboard", ());
+            }
+            "dashboard" => {
+                let _ = open_dashboard(app);
             }
             "check" => {
                 if let Err(e) = check(app, true) {
@@ -225,6 +253,7 @@ pub fn run() {
         // A second launch just shows the window that is already open.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let handle = app.handle().clone();
             let server = read_settings(&handle);
@@ -241,7 +270,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_settings, save_settings, check_now])
+        .invoke_handler(tauri::generate_handler![get_settings, save_settings, check_now, open_in_browser])
         .run(tauri::generate_context!())
         .expect("AIME Desktop failed to start");
 }
