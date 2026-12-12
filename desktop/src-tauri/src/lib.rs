@@ -103,10 +103,17 @@ async fn fetch_counts(server: &Server) -> Result<(u64, serde_json::Value), Strin
         s if !(200..300).contains(&s) => return Err(format!("The server answered {s}.")),
         _ => {}
     }
+    // Lenient on purpose: a mailbox named like the envelope keys ("ok",
+    // "total", ...) would break a strict struct, and a count the server sends
+    // as a string should still count.
     let j: serde_json::Value = r.json().await.map_err(|e| e.to_string())?;
     let total: u64 = j
         .as_object()
-        .map(|o| o.values().filter_map(|v| v.as_u64()).sum())
+        .map(|o| {
+            o.values()
+                .filter_map(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+                .sum()
+        })
         .unwrap_or(0);
     Ok((total, j))
 }
