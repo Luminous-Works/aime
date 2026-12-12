@@ -146,3 +146,12 @@ test("resultText flattens MCP content to plain text and falls back to structured
   assert.equal(resultText(null), "");
   assert.equal(resultText({ content: [{ type: "text", text: "x".repeat(9000) }] }).length, 4000);
 });
+
+test("callMcp also reads SSE from a server that sends no event-stream content type", async () => {
+  const sse = 'event: message\ndata: {"jsonrpc":"2.0","id":2,"result":{"serverInfo":{"name":"Docker AI MCP Gateway"}}}\n\n';
+  const out = await withFetch(
+    async () => new Response(sse, { status: 200 }),
+    () => callMcp({ url: "http://127.0.0.1:1/mcp" }, "initialize", {}, "", { id: 2 }),
+  );
+  assert.deepEqual(out, { ok: true, result: { serverInfo: { name: "Docker AI MCP Gateway" } } });
+});

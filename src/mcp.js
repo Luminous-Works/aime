@@ -105,9 +105,12 @@ export function scopedTools(servers, agent) {
 // ---------- network ----------
 
 // One JSON-RPC call to an MCP server. `token` is the secret value (never logged).
-// Best effort on headers: servers that need none get none.
-export async function callMcp(server, method, params, token, { id = ++seq, timeoutMs = MCP_TIMEOUT_MS } = {}) {
+// `session` is the Mcp-Session-Id some servers (Docker's gateway, for one) issue
+// on initialize and require on every later call. Best effort on headers: servers
+// that need none get none.
+export async function callMcp(server, method, params, token, { id = ++seq, timeoutMs = MCP_TIMEOUT_MS, session = "" } = {}) {
   const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+  if (session) headers["mcp-session-id"] = session;
   if (server.auth_header && token) headers[server.auth_header.toLowerCase()] = token.startsWith("Bearer ") ? token : "Bearer " + token;
   const body = JSON.stringify(rpc(id, method, params));
   const ctrl = new AbortController();
@@ -116,16 +119,26 @@ export async function callMcp(server, method, params, token, { id = ++seq, timeo
     const r = await fetch(server.url, { method: "POST", headers, body, signal: ctrl.signal });
     const text = (await r.text()).slice(0, MCP_MAX_BODY);
     if (!r.ok) return { ok: false, error: "http " + r.status };
+    // Hand the session id back with the result so the caller can keep it;
+    // servers that issue none keep the old, session-less shape.
+    const sid = r.headers.get("mcp-session-id") || "";
+    const withSession = (o) => (sid ? { ...o, session: sid } : o);
     // Streamable HTTP may answer as SSE: keep the last data: line that parses.
-    if (/text\/event-stream/i.test(r.headers.get("content-type") || "")) {
+    // Some servers (Docker's gateway, for one) stream SSE even without the
+    // text/event-stream content type, so a body that starts with data: counts too.
+    if (/text\/event-stream/i.test(r.headers.get("content-type") || "") || /^\s*(event|data):/m.test(text.slice(0, 200))) {
       const lines = text.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim());
+      // Keep the last frame that parses, but surface a JSON-RPC error rather than
+      // hiding it behind a generic "no data" (the server did answer, with an error).
+      let lastError = null;
       for (let i = lines.length - 1; i >= 0; i--) {
         const p = parseRpc(lines[i], id);
-        if (p.ok) return p;
+        if (p.ok) return withSession(p);
+        if (p.error && p.error !== "bad json" && !lastError) lastError = p.error;
       }
-      return { ok: false, error: "no rpc data in stream" };
+      return withSession({ ok: false, error: lastError || "no rpc data in stream" });
     }
-    return parseRpc(text, id);
+    return withSession(parseRpc(text, id));
   } catch (e) {
     return { ok: false, error: e && e.name === "AbortError" ? "timeout" : String((e && e.message) || e) };
   } finally {
@@ -133,11 +146,21 @@ export async function callMcp(server, method, params, token, { id = ++seq, timeo
   }
 }
 
+// Initialize and keep the Mcp-Session-Id the server hands back ("" when it
+// issues none, which most servers do). Every later call in that session sends it.
+export async function openSession(server, token) {
+  try {
+    return (await callMcp(server, "initialize", initRequest().params, token)).session || "";
+  } catch (e) {
+    return "";
+  }
+}
+
 // Handshake then list tools. Returns { ok, tools } or { ok:false, error }.
 export async function listServerTools(server, token) {
   const init = await callMcp(server, "initialize", initRequest().params, token);
   if (!init.ok) return init;
-  const tools = await callMcp(server, "tools/list", {}, token);
+  const tools = await callMcp(server, "tools/list", {}, token, { session: init.session });
   if (!tools.ok) return tools;
   const rows = (tools.result && Array.isArray(tools.result.tools) ? tools.result.tools : [])
     .map((t) => ({ name: String(t && t.name || "").slice(0, 120), description: String(t && t.description || "").slice(0, 400) }))
@@ -233,7 +256,7 @@ export async function runTool(db, env, { agent, server: name, tool, args }) {
   if (!known) return { ok: false, error: "unknown tool (sync the server first)" };
   const tok = serverToken(env, server);
   if (server.auth_header && !tok) return { ok: false, error: "no token: set " + server.secret + " as a Worker secret" };
-  const r = await callMcp(server, "tools/call", { name: String(tool), arguments: args && typeof args === "object" ? args : {} }, tok);
+  const r = await callMcp(server, "tools/call", { name: String(tool), arguments: args && typeof args === "object" ? args : {} }, tok, { session: await openSession(server, tok) });
   await logMcpCall(db, { agent, server: server.name, tool: String(tool), ok: r.ok, detail: r.ok ? "" : r.error });
   return r.ok ? { ok: true, result: r.result } : { ok: false, error: r.error };
 }
