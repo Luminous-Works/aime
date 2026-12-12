@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIME</title>
+<style>
+  :root { --bg:#020609; --bg1:#060d14; --bg2:#0b1825; --line:#16283a; --green:#2ECC71; --hi:#e8b84b; --ink:#cfe3d8; --dim:#7d95a6; --bad:#e05555;
+          --mono:"Cascadia Mono","JetBrains Mono",Consolas,monospace; --head:"Rajdhani","Segoe UI",sans-serif; --body:"Segoe UI",system-ui,sans-serif; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; background:var(--bg); color:var(--ink); font-family:var(--body); }
+  @media (prefers-color-scheme:light) { /* the product is dark-first; keep the same look */ }
+  .mark { display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--line); letter-spacing:.12em; font-family:var(--head); font-weight:700; font-size:14px; }
+  .mark b { color:var(--green); font-size:18px; }
+  .mark span { color:var(--dim); font-weight:500; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--dim); margin-left:auto; }
+  .dot.ok { background:var(--green); box-shadow:0 0 8px var(--green); }
+  .dot.bad { background:var(--bad); }
+  main { padding:18px; display:grid; gap:14px; max-width:720px; }
+  h1 { font-family:var(--head); font-size:18px; margin:0; letter-spacing:.06em; }
+  p { margin:0; color:var(--dim); font-size:13px; line-height:1.5; }
+  label { display:block; font-family:var(--mono); font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin-bottom:5px; }
+  input { width:100%; padding:10px 12px; background:var(--bg2); border:1px solid var(--line); color:var(--ink); font-family:var(--mono); font-size:13px; border-radius:2px; }
+  input:focus { outline:none; border-color:var(--green); }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:560px) { .row { grid-template-columns:1fr; } }
+  .btns { display:flex; gap:10px; align-items:center; }
+  button { padding:10px 16px; background:transparent; border:1px solid var(--green); color:var(--green); font-family:var(--head); font-weight:600; letter-spacing:.08em; text-transform:uppercase; font-size:12px; cursor:pointer; border-radius:2px; }
+  button:hover { background:rgba(46,204,113,.1); }
+  button.primary { background:var(--green); color:var(--bg); }
+  button.primary:hover { filter:brightness(1.1); }
+  button:disabled { opacity:.5; cursor:default; }
+  #status { font-family:var(--mono); font-size:12px; color:var(--dim); min-height:1.4em; }
+  #status.ok { color:var(--green); } #status.bad { color:var(--bad); }
+  .card { background:var(--bg1); border:1px solid var(--line); padding:12px 14px; font-family:var(--mono); font-size:12px; white-space:pre-wrap; display:none; }
+</style>
+</head>
+<body>
+<div class="mark"><b>AIME</b> DESKTOP <span>· SETUP</span><div class="dot" id="dot"></div></div>
+<main>
+  <h1>Connect to your AIME server</h1>
+  <p>The address of a running AIME (for example <code>http://127.0.0.1:8787</code> locally, or your deployed worker URL), and the password you sign in with. It is stored on this machine only.</p>
+  <div>
+    <label for="url">Server address</label>
+    <input id="url" placeholder="http://127.0.0.1:8787" autocomplete="off" spellcheck="false">
+  </div>
+  <div class="row">
+    <div>
+      <label for="username">User name</label>
+      <input id="username" placeholder="owner" autocomplete="username" spellcheck="false">
+    </div>
+    <div>
+      <label for="password">Password</label>
+      <input id="password" type="password" placeholder="your dashboard password" autocomplete="current-password">
+    </div>
+  </div>
+  <div class="btns">
+    <button class="primary" id="save">Save and connect</button>
+    <button id="check">Check now</button>
+  </div>
+  <div id="status"></div>
+  <div class="card" id="counts"></div>
+  <p>Once connected, new mail arrives as a desktop notification and the tray icon stays in the background. Click it to come back here.</p>
+</main>
+<script>
+  const T = window.__TAURI__;
+  const invoke = T ? T.core.invoke : async () => { throw new Error('This window runs inside AIME Desktop only.'); };
+  const $ = (id) => document.getElementById(id);
+  const setStatus = (text, cls) => { const s = $('status'); s.textContent = text; s.className = cls || ''; $('dot').className = 'dot' + (cls === 'ok' ? ' ok' : cls === 'bad' ? ' bad' : ''); };
+
+  async function load() {
+    try {
+      const s = await invoke('get_settings');
+      $('url').value = s.url || ''; $('username').value = s.username || ''; $('password').value = s.password || '';
+      if (s.url) setStatus('Saved server: ' + s.url);
+    } catch (e) { setStatus(String(e), 'bad'); }
+  }
+
+  $('save').onclick = async () => {
+    const btn = $('save'); btn.disabled = true; setStatus('Connecting…');
+    try {
+      const r = await invoke('save_settings', { server: { url: $('url').value, username: $('username').value, password: $('password').value } });
+      $('url').value = r.url;
+      setStatus('Connected. ' + r.unread + ' unread.', 'ok');
+      $('counts').style.display = 'block';
+      $('counts').textContent = Object.entries(r.counts || {}).map(([k, v]) => k.padEnd(10) + v).join('\n') || 'No mailboxes yet.';
+    } catch (e) { setStatus(String(e), 'bad'); }
+    btn.disabled = false;
+  };
+
+  $('check').onclick = async () => {
+    setStatus('Checking…');
+    try { const n = await invoke('check_now'); setStatus(n + ' unread.', 'ok'); }
+    catch (e) { setStatus(String(e), 'bad'); }
+  };
+
+  load();
+</script>
+</body>
+</html>
