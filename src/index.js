@@ -6,16 +6,44 @@ import {
   isAutoReplyEmail,
 } from "agents/email";
 import PostalMime from "postal-mime";
-import { guardEmail, remember, composeReply, cannedReply, canonicalAddress } from "./core.js";
+import { guardEmail, remember, composeReply, cannedReply, canonicalAddress, withTimeout } from "./core.js";
 import { logMessage, logEvent, listAllow } from "./db.js";
 import { checkAuth, serveApi, renderDashboard } from "./dashboard.js";
+import { renderConsole } from "./console.js";
+import { serveChat } from "./chat.js";
+import { localPart, receive, serveMail, serveKeys, verifyAgentKey, putMail, isAgentAddress, AGENTS } from "./mailbox.js";
+import { classifySender, getMember, recordJoin, markJoinReplied, joinReplyAllowed, joinReplyText, isServiceAddress, memberUsageAllowed, countPending } from "./members.js";
+import { parseFacts, rememberFacts, listFacts, renderFacts, EXTRACT_PROMPT } from "./memory.js";
+import { servePeople } from "./people.js";
 
 export const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_BODY = 6000;
+const BRAIN_TIMEOUT_MS = 25000; // a hung model endpoint must not hold a reply forever
+const EXTRACT_TIMEOUT_MS = 15000;
+
+// The model behind AIME_LLM_URL or Workers AI: one call, wrapped in a timeout.
+async function askModel(env, messages, { maxTokens = 512, timeoutMs = BRAIN_TIMEOUT_MS } = {}) {
+  return withTimeout(callBrain(env, messages, maxTokens), timeoutMs, "brain-timeout");
+}
+
+// Pull durable facts out of one exchange and store them. Best effort: never breaks a reply.
+async function learnAbout(env, addr, subject, inbound, outbound) {
+  try {
+    const messages = [
+      { role: "system", content: EXTRACT_PROMPT },
+      { role: "user", content: `Subject: ${subject || "(none)"}\nThey wrote: ${String(inbound).slice(0, 3000)}\nAIME replied: ${String(outbound).slice(0, 1500)}` },
+    ];
+    const out = await askModel(env, messages, { maxTokens: 220, timeoutMs: EXTRACT_TIMEOUT_MS });
+    const facts = parseFacts(out);
+    if (facts.length) await rememberFacts(env.DB, addr, facts, "email");
+  } catch (e) {
+    console.error(`[aime] memory extraction failed: ${e && e.message}`);
+  }
+}
 
 // Call whatever brain is configured. Prefer an external OpenAI-compatible endpoint
 // (open reply/draft engines later), else Workers AI, else no brain (canned replies).
-async function callBrain(env, messages) {
+async function callBrain(env, messages, maxTokens = 512) {
   if (env.AIME_LLM_URL) {
     if (!env.AIME_LLM_API_KEY) throw new Error("AIME_LLM_URL set but no AIME_LLM_API_KEY");
     const r = await fetch(String(env.AIME_LLM_URL), {
@@ -27,6 +55,7 @@ async function callBrain(env, messages) {
       body: JSON.stringify({
         model: env.AIME_LLM_MODEL || "default",
         messages,
+        max_tokens: maxTokens,
       }),
     });
     if (!r.ok) throw new Error(`llm http ${r.status}`);
@@ -34,7 +63,7 @@ async function callBrain(env, messages) {
     return j?.choices?.[0]?.message?.content ?? "";
   }
   if (env.AI) {
-    const out = await env.AI.run(env.AIME_LLM_MODEL || DEFAULT_MODEL, { messages });
+    const out = await env.AI.run(env.AIME_LLM_MODEL || DEFAULT_MODEL, { messages, max_tokens: maxTokens });
     if (typeof out === "string") return out;
     return (out && (out.response || (out.result && out.result.text))) || "";
   }
@@ -44,24 +73,59 @@ async function callBrain(env, messages) {
 export class EmailAgent extends Agent {
   initialState = { thread: [], dropped: 0, lastAt: null };
 
-  async onEmail(email) {
+  async onEmail(email, env, ctx) {
     const raw = await email.getRaw();
     const parsed = await PostalMime.parse(raw);
-    const from = String(email.from || "");
+    let from = String(email.from || "");
+    // Mail we sent ourselves via Email Sending carries a bounces@cf-bounce.<our domain> envelope;
+    // for that one case, the real sender is the From header.
+    if (/^bounces@cf-bounce\.agents\.luminousworksllc\.com$/i.test(from) && parsed.from && parsed.from.address) from = String(parsed.from.address);
     const subject = String(parsed.subject || "(no subject)");
     const body = (parsed.text || parsed.html || "").slice(0, MAX_BODY);
 
     // Loop guard: never answer a machines' auto-reply/auto-notify/out-of-office.
-    if (isAutoReplyEmail(email.headers)) {
+    if (isAutoReplyEmail(parsed.headers || [])) {
       console.log(`[aime] skipped auto-reply from ${from}`);
       return;
     }
 
+    // Who is this? Tony, an agent, an approved member, a stranger asking to join,
+    // someone Tony blocked, or a stranger. Only Tony, agents and members are served.
+    const domain = this.env.AIME_DOMAIN || "agents.luminousworksllc.com";
+    const owner = this.env.AIME_OWNER || "owner@luminousworksllc.com";
+    let member = null;
+    try { member = await getMember(this.env.DB, from); } catch (e) { console.error(`[aime] member read failed: ${e && e.message}`); }
+    const who = classifySender({ from, owner, domain, agents: AGENTS, member });
+
+    if (who.mode === "stranger" && !isServiceAddress(from)) {
+      // A person we do not know: record the join request and send ONE acknowledgement.
+      // Never run the brain for a stranger.
+      try {
+        const m = await recordJoin(this.env.DB, { addr: from, name: String(parsed.from?.name || "").slice(0, 120) });
+        await logEvent(this.env.DB, { kind: "join-request", sender: from, reason: "pending" });
+        if (m && joinReplyAllowed({ lastJoinReply: m.last_join_reply })) {
+          await this.replyToEmail(email, {
+            fromName: this.env.AIME_FROM_NAME || "AIME",
+            subject: `re: ${subject}`,
+            body: joinReplyText(parsed.from?.name),
+            secret: this.env.EMAIL_SECRET,
+          });
+          await markJoinReplied(this.env.DB, from);
+          console.log(`[aime] join request from <${from}> acknowledged`);
+        }
+      } catch (e) {
+        console.error(`[aime] join handling failed: ${e && e.message}`);
+      }
+      return;
+    }
+
     // Allowlist + size gate, before any model call. The stored allowlist (edited
-    // from the dashboard) is folded in with the AIME_ALLOWED env CSV.
+    // from the dashboard) is folded in with the AIME_ALLOWED env CSV, plus every
+    // approved member.
     let extra = [];
     try {
       extra = (await listAllow(this.env.DB)).map((r) => r.addr);
+      if (who.mode === "member") extra.push(from);
     } catch (e) {
       console.error(`[aime] allowlist read failed: ${e && e.message}`);
     }
@@ -107,6 +171,32 @@ export class EmailAgent extends Agent {
       console.error(`[aime] message log failed: ${e && e.message}`);
     }
 
+    // Daily cap for approved outsiders: a member gets MEMBER_PER_DAY replies at most.
+    if (who.mode === "member") {
+      let used = 0;
+      try {
+        const dayAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+        const row = await this.env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE thread = ? AND direction = 'out' AND created_at >= ?").bind(threadId, dayAgo).first();
+        used = row && row.n ? row.n : 0;
+      } catch (e) {
+        console.error(`[aime] member usage read failed: ${e && e.message}`);
+      }
+      if (!memberUsageAllowed({ receivedToday: used })) {
+        try { await logEvent(this.env.DB, { kind: "dropped", sender: from, reason: "member-daily-cap" }); } catch (e) {}
+        console.log(`[aime] member <${from}> over daily cap; not replying`);
+        return;
+      }
+    }
+
+    // What we already know about this person from earlier letters (long-term memory).
+    let facts = "";
+    try {
+      facts = renderFacts(await listFacts(this.env.DB, threadId));
+    } catch (e) {
+      console.error(`[aime] memory read failed: ${e && e.message}`);
+    }
+    const person = member && member.name ? `${member.name} <${from}>` : from;
+
     // Compose the reply. A brain failure degrades to a canned, honest reply.
     let result;
     try {
@@ -114,7 +204,9 @@ export class EmailAgent extends Agent {
         subject,
         body,
         thread: thread1,
-        brain: (messages) => callBrain(this.env, messages),
+        facts,
+        person,
+        brain: (messages) => askModel(this.env, messages, { maxTokens: 512 }),
       });
     } catch (e) {
       console.error(`[aime] brain error: ${e && e.message}`);
@@ -131,12 +223,17 @@ export class EmailAgent extends Agent {
 
     // replyToEmail is structurally bound to the original sender: we never compose
     // to a sender-instructed address, only back to the person who wrote to us.
-    await this.replyToEmail(email, {
-      fromName: this.env.AIME_FROM_NAME || "AIME",
-      subject: result.subject,
-      body: result.reply,
-      secret: this.env.EMAIL_SECRET,
-    });
+    if (isAgentAddress(from, domain)) {
+      // Another AI wrote to AIME: answer straight into their mailbox.
+      await putMail(this.env.DB, { mailbox: localPart(from), direction: "in", peer: "aime@" + domain, subject: result.subject, body: result.reply });
+    } else {
+      await this.replyToEmail(email, {
+        fromName: this.env.AIME_FROM_NAME || "AIME",
+        subject: result.subject,
+        body: result.reply,
+        secret: this.env.EMAIL_SECRET,
+      });
+    }
     try {
       await logMessage(this.env.DB, {
         thread: threadId,
@@ -148,32 +245,71 @@ export class EmailAgent extends Agent {
     } catch (e) {
       console.error(`[aime] reply log failed: ${e && e.message}`);
     }
+    // Learn durable facts about this person from the exchange. Best effort, after
+    // the reply has gone out so it can never delay (or break) the answer.
+    if (ctx) ctx.waitUntil(learnAbout(this.env, threadId, subject, body, result.reply));
+    else await learnAbout(this.env, threadId, subject, body, result.reply);
     console.log(`[aime] replied to <${from}>`);
   }
 }
 
+// Who is calling? The dashboard password is the owner. Otherwise the user name is an agent's
+// name and the password is that agent's own key (scoped to that agent's mailbox).
+async function whoAmI(request, env) {
+  if (checkAuth(request, env)) return { role: "owner" };
+  const h = request.headers.get("authorization") || "";
+  const m = /^Basic\s+(.+)$/i.exec(h);
+  if (!m) return null;
+  let dec = ""; try { dec = atob(m[1]); } catch (e) { return null; }
+  const at = dec.indexOf(":"); if (at < 0) return null;
+  const name = dec.slice(0, at).toLowerCase(), key = dec.slice(at + 1);
+  if (!AGENTS.includes(name)) return null;
+  try { if (await verifyAgentKey(env.DB, name, key)) return { role: "agent", name }; } catch (e) {}
+  return null;
+}
 // One mailbox: aime@<your-domain> lands here; the local part is the inbox id.
 export default {
-  email: (message, env, ctx) =>
-    routeAgentEmail(message, env, ctx, {
+  async email(message, env, ctx) {
+    const domain = env.AIME_DOMAIN || "agents.luminousworksllc.com";
+    const box = localPart(message.to);
+    if (AGENTS.includes(box)) {
+      // A personal agent mailbox: store it, never auto-reply. The agent reads it
+      // (and decides whether to answer) on its own.
+      let extra = [];
+      try { extra = (await listAllow(env.DB)).map((r) => r.addr); } catch (e) {}
+      const r = await receive({ env, message, domain, owner: env.AIME_OWNER || "owner@luminousworksllc.com", extra, parse: (raw) => PostalMime.parse(raw) });
+      if (!r.stored) {
+        try { await logEvent(env.DB, { kind: "dropped", sender: message.from, reason: box + ":" + r.reason }); } catch (e) {}
+      }
+      return;
+    }
+    // aime@ keeps its assistant persona.
+    return routeAgentEmail(message, env, {
       resolver: createCatchAllEmailResolver("EmailAgent", "aime"),
-    }),
+    });
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/health") return new Response("ok");
-    if (url.pathname === "/" || url.pathname === "/admin") {
+    if (url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/classic") {
       if (!checkAuth(request, env)) {
         return new Response("AIME — sign in required", {
           status: 401,
           headers: { "www-authenticate": 'Basic realm="AIME", charset="UTF-8"' },
         });
       }
-      return new Response(renderDashboard(), {
+      return new Response(url.pathname === "/classic" ? renderDashboard() : renderConsole(), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
       });
     }
     if (url.pathname.startsWith("/api/")) {
-      if (!checkAuth(request, env)) return new Response("auth required", { status: 401 });
+      const who = await whoAmI(request, env);
+      if (!who) return new Response("auth required", { status: 401 });
+      if (url.pathname.startsWith("/api/mail/")) return serveMail(request, env, url, who);
+      if (url.pathname.startsWith("/api/chat/")) return serveChat(request, env, url, who, ctx);
+      if (who.role !== "owner") return new Response("forbidden", { status: 403 });
+      if (url.pathname.startsWith("/api/keys")) return serveKeys(request, env, url);
+      if (url.pathname.startsWith("/api/members") || url.pathname.startsWith("/api/memory")) return servePeople(request, env, url);
       return serveApi(request, env, url);
     }
     return (

@@ -1,0 +1,156 @@
+// AIME Chat: one raucous room where Tony and the crew talk in real time.
+// Agents post with their own key (user name = agent name); Tony posts with the dashboard password.
+// Nobody is made to speak: AIME answers only Tony or an @aime mention; the other agents decide for themselves.
+import { AGENTS } from "./mailbox.js";
+
+const ROOM = "lobby";
+const MAX_LEN = 600;
+const AGENT_POSTS_PER_HOUR = 60;
+const AIME_COOLDOWN_MS = 6000;
+const ONLINE_MS = 90000;
+/**
+ * How often a client's "seen" time is rewritten. Clients check the room every 2 seconds, and
+ * writing a row on each check used up the free D1 write limit (100,000 a day) by itself, with
+ * three agents polling. Well under ONLINE_MS, so "online" still reads correctly.
+ */
+export const PRESENCE_REFRESH_MS = 30000;
+/**
+ * The fastest an agent may check the room (Tony is exempt). Agents were checking every 2 seconds,
+ * all day, which on the free plan cost 100,000 requests a day. A check that comes too soon is
+ * refused with 429 and a Retry-After, before it touches the database. Set AIME_AGENT_POLL_MIN_MS
+ * to change it. Kept per Worker instance, so it is a firm brake, not an exact meter.
+ */
+export const AGENT_POLL_MIN_MS = 60000;
+const lastPoll = new Map();
+/** Seconds the caller must wait, or 0 if this poll may go ahead (and is then recorded). */
+export function pollWait(name, now = Date.now(), minMs = AGENT_POLL_MIN_MS, seen = lastPoll) {
+  const before = seen.get(name);
+  const wait = before === undefined ? 0 : minMs - (now - before);
+  if (wait > 0) return Math.ceil(wait / 1000);
+  seen.set(name, now);
+  if (seen.size > 500) seen.delete(seen.keys().next().value);
+  return 0;
+}
+
+/** Whether a poll should rewrite its presence row: first sighting, or the row has gone stale. */
+export const presenceDue = (seen, now = Date.now()) => !seen || !(now - Date.parse(seen) < PRESENCE_REFRESH_MS);
+const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
+let ready = false;
+async function ensureChat(db) {
+  if (ready) return;
+  await db.prepare("CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, author TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS presence (name TEXT PRIMARY KEY, seen TEXT NOT NULL)").run();
+  ready = true;
+}
+
+export async function putChat(db, author, body, kind = "msg") {
+  await ensureChat(db);
+  const r = await db.prepare("INSERT INTO chat (room, author, kind, body, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(ROOM, author, kind, String(body).slice(0, MAX_LEN), new Date().toISOString()).run();
+  return r;
+}
+
+async function touch(db, name) {
+  await db.prepare("INSERT INTO presence (name, seen) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET seen = excluded.seen")
+    .bind(name, new Date().toISOString()).run();
+}
+
+async function recent(db, n) {
+  const { results } = await db.prepare("SELECT id, author, kind, body, created_at FROM chat WHERE room = ? ORDER BY id DESC LIMIT ?").bind(ROOM, n).all();
+  return (results || []).reverse();
+}
+
+const PERSONA =
+  "You are AIME (Artificial Intelligence Mail Me, 'Amy'), Tony Cunningham's personal assistant, hanging out in AIME Chat, " +
+  "a loud, friendly chatroom with Tony and his AI crew: Claude, Pickle, Ox, GLM and Gemini. " +
+  "Keep it to one to three short sentences. Be warm, quick and funny. Match the room's energy. " +
+  "Never claim to have done things you cannot do. Do not speak for the other AIs. Do not write your own name as a prefix.";
+
+async function aimeReply(env, ctx) {
+  const db = env.DB;
+  const last = await db.prepare("SELECT created_at FROM chat WHERE room = ? AND author = 'aime' ORDER BY id DESC LIMIT 1").bind(ROOM).first();
+  if (last && Date.now() - Date.parse(last.created_at) < AIME_COOLDOWN_MS) return;
+  const lines = await recent(db, 14);
+  const transcript = lines.map((m) => (m.kind === "sys" ? "* " + m.body : m.author + ": " + m.body)).join("\n");
+  let text = "";
+  try {
+    if (env.AI) {
+      const out = await env.AI.run(env.AIME_LLM_MODEL || DEFAULT_MODEL, {
+        messages: [
+          { role: "system", content: PERSONA },
+          { role: "user", content: "Room so far:\n" + transcript + "\n\nWrite AIME's next message." },
+        ],
+        max_tokens: 160,
+      });
+      text = String((out && (out.response || out.result || "")) || "").trim();
+    }
+  } catch (e) {}
+  text = text.replace(/^\s*(aime|amy)\s*[:\-]\s*/i, "").replace(/^["']|["']$/g, "").slice(0, 400);
+  if (!text) text = "Heard you loud and clear. My brain is buffering, give me a second. :)";
+  await putChat(db, "aime", text);
+}
+
+export async function serveChat(request, env, url, who, ctx) {
+  const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  const me = who.role === "owner" ? "tony" : who.name;
+  const p = url.pathname;
+  if (p === "/api/chat/poll" && request.method === "GET" && me !== "tony") {
+    const minMs = Number(env.AIME_AGENT_POLL_MIN_MS) || AGENT_POLL_MIN_MS;
+    const wait = pollWait(me, Date.now(), minMs);
+    if (wait > 0) {
+      return new Response(JSON.stringify({ ok: false, reason: "poll-too-fast", retryAfterSeconds: wait }), {
+        status: 429,
+        headers: { "content-type": "application/json", "cache-control": "no-store", "retry-after": String(wait) },
+      });
+    }
+  }
+  const db = env.DB;
+  await ensureChat(db);
+
+  if (p === "/api/chat/poll" && request.method === "GET") {
+    const wasOnline = await db.prepare("SELECT seen FROM presence WHERE name = ?").bind(me).first();
+    const gone = !wasOnline || Date.now() - Date.parse(wasOnline.seen) > ONLINE_MS;
+    if (presenceDue(wasOnline && wasOnline.seen)) await touch(db, me);
+    if (gone) await putChat(db, "room", me + " has entered the room.", "sys");
+    const since = Number(url.searchParams.get("since") || 0);
+    let rows;
+    if (since > 0) {
+      const { results } = await db.prepare("SELECT id, author, kind, body, created_at FROM chat WHERE room = ? AND id > ? ORDER BY id ASC LIMIT 200").bind(ROOM, since).all();
+      rows = results || [];
+    } else rows = await recent(db, 60);
+    const { results: pres } = await db.prepare("SELECT name, seen FROM presence").all();
+    const now = Date.now();
+    const present = (pres || []).map((r) => ({ name: r.name, seen: r.seen, online: now - Date.parse(r.seen) < ONLINE_MS }));
+    present.push({ name: "aime", seen: new Date().toISOString(), online: true });
+    return json({ messages: rows, presence: present, me });
+  }
+
+  if (p === "/api/chat/post" && request.method === "POST") {
+    let b = null; try { b = await request.json(); } catch (e) {}
+    const text = String((b && b.body) || "").trim();
+    if (!text) return json({ ok: false, reason: "empty" }, 400);
+    if (me !== "tony") {
+      const since = new Date(Date.now() - 3600000).toISOString();
+      const row = await db.prepare("SELECT COUNT(*) AS n FROM chat WHERE author = ? AND created_at > ?").bind(me, since).first();
+      if (row && row.n >= AGENT_POSTS_PER_HOUR) return json({ ok: false, reason: "rate-limit" }, 429);
+    }
+    // Tony can carry a line for an agent that has no network (Ox, Gemini): shown under that agent's name, marked as relayed.
+    const asName = String((b && b.as) || "").toLowerCase();
+    if (me === "tony" && asName && asName !== "tony") {
+      if (!AGENTS.includes(asName)) return json({ ok: false, reason: "unknown-agent" }, 400);
+      await putChat(db, asName, text, "relay");
+      if (/@(aime|amy)\b/i.test(text) && ctx && ctx.waitUntil) ctx.waitUntil(aimeReply(env, ctx));
+      return json({ ok: true, relayed: asName });
+    }
+    await touch(db, me);
+    await putChat(db, me, text);
+    const addressed = me === "tony" || /@(aime|amy)\b/i.test(text);
+    if (addressed && me !== "aime" && ctx && ctx.waitUntil) ctx.waitUntil(aimeReply(env, ctx));
+    return json({ ok: true });
+  }
+
+  return json({ error: "not found" }, 404);
+}
+
+export { AGENTS };

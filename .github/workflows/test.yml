@@ -1,0 +1,22 @@
+name: test
+
+# The suite is pure Node (node:test) and needs no Cloudflare bindings, so CI only
+# installs dependencies and runs it. Deploys stay manual (see DEPLOY.md).
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+          cache: npm
+      - run: npm ci
+      - run: npm test

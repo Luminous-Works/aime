@@ -21,7 +21,7 @@ const json = (obj, status = 200) =>
 
 // Basic auth: password must equal AIME_ADMIN_TOKEN. Missing token => deny (fail closed).
 export function checkAuth(request, env) {
-  const token = env && env.AIME_ADMIN_TOKEN;
+  const token = env && env.AIME_ADMIN_TOKEN ? String(env.AIME_ADMIN_TOKEN).trim() : "";
   if (!token) return false;
   const h = request.headers.get("authorization") || "";
   const m = /^Basic\s+(.+)$/i.exec(h);
@@ -102,11 +102,69 @@ export function renderDashboard() {
   button.ghost { background:transparent; color:var(--bad); border:1px solid var(--line); padding:4px 8px; }
   .drop { color:var(--bad); }
   .empty { padding:16px; color:var(--dim); }
+  .crew { grid-column:1/-1; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; padding:12px 16px; border-bottom:1px solid var(--line); }
+  .tab { background:transparent; color:var(--tx); border:2px solid var(--line); border-radius:999px; padding:8px 16px; font-size:16px; font-weight:700; }
+  .tab.on { background:var(--hi); color:#111; border-color:var(--hi); }
+  .tab .badge { background:var(--bad); color:#fff; border-radius:999px; padding:1px 8px; margin-left:8px; font-size:13px; }
+  .mail { padding:16px; display:grid; gap:12px; max-height:55vh; overflow:auto; }
+  .mm { background:#101015; border:1px solid var(--line); border-left:5px solid var(--line); border-radius:8px; padding:10px 14px; }
+  .mm.in { border-left-color:var(--hi); } .mm.out { border-left-color:var(--ok); } .mm.new { background:#1b1a10; }
+  .mm .meta { color:var(--dim); font-size:13px; margin-bottom:4px; }
+  .mm .subj { font-weight:700; font-size:17px; }
+  .mm pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font:inherit; font-size:16px; }
+  .mm .tag { background:var(--hi); color:#111; border-radius:6px; padding:0 6px; font-size:12px; font-weight:700; margin-left:6px; }
+  .compose { display:grid; gap:8px; padding:14px 16px; border-top:1px solid var(--line); background:#0f0f14; }
+  .compose .r1 { display:flex; gap:8px; flex-wrap:wrap; }
+  select, textarea { background:#0b0b0e; color:var(--tx); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
+  textarea { width:100%; min-height:90px; resize:vertical; }
+  #sendNote { color:var(--ok); font-size:14px; }
+  .agents { grid-column:1/-1; }
+  .acards { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; padding:16px; }
+  .ac { background:#101015; border:1px solid var(--line); border-radius:10px; padding:14px; display:grid; gap:8px; }
+  .ac .nm { font-size:20px; font-weight:800; }
+  .ac .st { color:var(--dim); font-size:14px; }
+  .ac .st.live { color:var(--ok); }
+  .ac .btns { display:flex; gap:8px; flex-wrap:wrap; }
+  .keybox { margin:0 16px 16px; padding:14px; border:2px solid var(--hi); border-radius:10px; background:#1b1a10; display:none; gap:8px; }
+  .keybox code { font:700 20px/1.4 ui-monospace,Consolas,monospace; color:var(--hi); word-break:break-all; user-select:all; }
+  .pill { border-radius:999px; padding:1px 8px; font-size:12px; font-weight:700; margin-left:6px; }
+  .pill.pending { background:var(--hi); color:#111; }
+  .pill.approved { background:var(--ok); color:#111; }
+  .pill.blocked { background:var(--bad); color:#fff; }
+  .mem { padding:12px 16px; display:none; border-top:1px solid var(--line); }
+  .mem h3 { margin:0 0 8px; font-size:14px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+  .mem li { cursor:default; display:flex; gap:8px; align-items:baseline; }
+  .mem li span { flex:1; }
+  button.sec { background:transparent; color:var(--tx); border:2px solid var(--line); }
 </style></head>
 <body>
 <header><h1><b>AIME</b> mail</h1><span class="sub" id="who"></span></header>
 <main>
   <div class="cards" id="cards"></div>
+  <section class="panel crew">
+    <h2>Crew mail</h2>
+    <div class="tabs" id="tabs"></div>
+    <div class="mail" id="crewMail"></div>
+    <div class="compose">
+      <div class="r1">
+        <select id="toWho"></select>
+        <input id="subj" placeholder="subject" autocomplete="off">
+      </div>
+      <textarea id="body" placeholder="Write to the crew as Tony..."></textarea>
+      <div class="row" style="padding:0"><button id="sendBtn">Send</button><span id="sendNote"></span></div>
+    </div>
+  </section>
+  <section class="panel agents">
+    <h2>Agents &amp; keys</h2>
+    <div class="acards" id="acards"></div>
+    <div class="keybox" id="keybox"></div>
+  </section>
+  <section class="panel">
+    <h2>People <span id="peopleN"></span></h2>
+    <ul id="people"></ul>
+    <div class="mem" id="memBox"></div>
+  </section>
   <section class="panel">
     <h2>Allowlist</h2>
     <div class="row"><input id="newAddr" placeholder="name@example.com" autocomplete="off"><button id="addBtn">Add</button></div>
@@ -189,10 +247,54 @@ function drawEvents(evs) {
   });
 }
 
+let PEOPLE = [], MEMADDR = null;
+function drawPeople(list) {
+  PEOPLE = list;
+  const ul = $('#people'); ul.innerHTML = '';
+  $('#peopleN').textContent = list.length ? '(' + list.length + ')' : '';
+  if (!list.length) { ul.innerHTML = '<li class="empty">Nobody has written in yet.</li>'; return; }
+  list.forEach(m => {
+    const li = document.createElement('li');
+    li.innerHTML = '<div class="from">' + esc(m.name || m.addr) + '<span class="pill ' + esc(m.status) + '">' + esc(m.status) + '</span></div>' +
+                   '<div class="when">' + esc(m.addr) + ' · since ' + when(m.created_at) + '</div>';
+    li.onclick = () => openMemory(m.addr);
+    if (m.status !== 'approved') {
+      const ok = document.createElement('button'); ok.textContent = 'approve';
+      ok.onclick = async (e) => { e.stopPropagation(); await api('/api/members/status', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ addr: m.addr, status: 'approved' }) }); refresh(); };
+      li.appendChild(ok);
+    }
+    if (m.status !== 'blocked') {
+      const no = document.createElement('button'); no.className = 'ghost'; no.textContent = 'block';
+      no.onclick = async (e) => { e.stopPropagation(); await api('/api/members/status', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ addr: m.addr, status: 'blocked' }) }); refresh(); };
+      li.appendChild(no);
+    }
+    ul.appendChild(li);
+  });
+}
+
+async function openMemory(addr) {
+  MEMADDR = addr;
+  const box = $('#memBox');
+  box.style.display = 'block';
+  box.innerHTML = '<h3>Memory · ' + esc(addr) + '</h3><ul id="memList"><li class="empty">loading…</li></ul>';
+  const facts = await api('/api/memory?addr=' + encodeURIComponent(addr));
+  const ul = $('#memList'); ul.innerHTML = '';
+  if (!facts.length) { ul.innerHTML = '<li class="empty">Nothing remembered yet. Facts are learned from each exchange.</li>'; return; }
+  facts.forEach(f => {
+    const li = document.createElement('li');
+    li.innerHTML = '<span>' + esc(f.fact) + '</span><span class="when">' + when(f.last_seen) + '</span>';
+    const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'forget';
+    b.onclick = async (e) => { e.stopPropagation(); await api('/api/memory?addr=' + encodeURIComponent(addr) + '&id=' + f.id, { method: 'DELETE' }); openMemory(addr); };
+    li.appendChild(b);
+    ul.appendChild(li);
+  });
+}
+
 async function refresh() {
   try {
-    const [s, ts, evs, allow] = await Promise.all([api('/api/stats'), api('/api/threads'), api('/api/events'), api('/api/allow')]);
-    drawCards(s); drawThreads(ts); drawEvents(evs); drawAllow(allow);
+    const [s, ts, evs, allow, people] = await Promise.all([api('/api/stats'), api('/api/threads'), api('/api/events'), api('/api/allow'), api('/api/members')]);
+    drawCards(s); drawThreads(ts); drawEvents(evs); drawAllow(allow); drawPeople(people);
+    if (MEMADDR && $('#memBox').style.display === 'block') openMemory(MEMADDR);
   } catch (e) { $('#who').textContent = 'load failed (' + e.message + ')'; }
 }
 
@@ -203,6 +305,81 @@ $('#addBtn').onclick = async () => {
   $('#newAddr').value = ''; refresh();
 };
 $('#newAddr').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#addBtn').click(); });
+const AG = ['claude','pickle','ox','glm','gemini'];
+let CREW = [], COUNTS = {}, TAB = 'all';
+function drawTabs() {
+  const t = $('#tabs'); t.innerHTML = '';
+  ['all'].concat(AG).forEach(k => {
+    const b = document.createElement('button'); b.className = 'tab' + (k === TAB ? ' on' : '');
+    const n = k === 'all' ? AG.reduce((s, a) => s + (COUNTS[a] || 0), 0) : (COUNTS[k] || 0);
+    b.innerHTML = esc(k === 'all' ? 'Everyone' : (k === 'glm' ? 'GLM' : k.charAt(0).toUpperCase() + k.slice(1))) + (n ? '<span class="badge">' + n + '</span>' : '');
+    b.onclick = () => { TAB = k; drawTabs(); drawCrew(); };
+    t.appendChild(b);
+  });
+}
+function drawCrew() {
+  const box = $('#crewMail'); box.innerHTML = '';
+  const rows = CREW.filter(m => TAB === 'all' || m.mailbox === TAB);
+  if (!rows.length) { box.innerHTML = '<div class="empty">No crew mail here yet.</div>'; return; }
+  rows.forEach(m => {
+    const d = document.createElement('div');
+    const fresh = m.direction === 'in' && !m.is_read;
+    d.className = 'mm ' + (m.direction === 'out' ? 'out' : 'in') + (fresh ? ' new' : '');
+    const route = m.direction === 'out' ? (m.mailbox + ' → ' + m.peer) : (m.peer + ' → ' + m.mailbox);
+    d.innerHTML = '<div class="meta">' + esc(route) + ' · ' + when(m.created_at) + (fresh ? '<span class="tag">unread by ' + esc(m.mailbox) + '</span>' : '') + '</div>' +
+                  '<div class="subj">' + esc(m.subject || '') + '</div><pre>' + esc(m.body) + '</pre>';
+    box.appendChild(d);
+  });
+}
+async function loadCrew() {
+  const [all, counts] = await Promise.all([api('/api/mail/all?limit=300'), api('/api/mail/counts')]);
+  // each agent-to-agent letter is stored twice (sent copy, received copy): show the received copy only
+  CREW = all.filter(m => m.direction === 'in' || AG.indexOf(String(m.peer).split('@')[0]) < 0);
+  COUNTS = counts; drawTabs(); drawCrew();
+}
+function fillTo() {
+  const s = $('#toWho'); s.innerHTML = '<option value="all">Everyone</option>' + AG.map(a => '<option value="' + a + '">' + a + '</option>').join('');
+}
+$('#sendBtn').onclick = async () => {
+  const to = $('#toWho').value, body = $('#body').value.trim(), subject = $('#subj').value.trim();
+  if (!body) return;
+  const r = await api('/api/mail/owner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to, subject, body }) });
+  $('#sendNote').textContent = r.ok ? 'Delivered to ' + r.delivered.join(', ') : 'Not sent: ' + r.reason;
+  if (r.ok) { $('#body').value = ''; $('#subj').value = ''; loadCrew(); }
+  setTimeout(() => { $('#sendNote').textContent = ''; }, 6000);
+};
+async function loadKeys() {
+  const ks = await api('/api/keys'); const box = $('#acards'); box.innerHTML = '';
+  ks.forEach(k => {
+    const c = document.createElement('div'); c.className = 'ac';
+    const used = k.last_used ? 'last used ' + when(k.last_used) : 'never used';
+    c.innerHTML = '<div class="nm">' + esc(k.agent === 'glm' ? 'GLM' : k.agent.charAt(0).toUpperCase() + k.agent.slice(1)) + '</div>' +
+      '<div class="st ' + (k.has_key ? 'live' : '') + '">' + (k.has_key ? 'key issued ' + when(k.created_at) + ' · ' + used : 'no key (relayed by Claude)') + '</div>';
+    const row = document.createElement('div'); row.className = 'btns';
+    const issue = document.createElement('button'); issue.textContent = k.has_key ? 'New key' : 'Issue key';
+    issue.onclick = async () => {
+      if (k.has_key && !confirm('Replace ' + k.agent + "'s key? The old one stops working.")) return;
+      const r = await api('/api/keys/issue', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: k.agent }) });
+      if (r.ok) showKey(r.agent, r.key); loadKeys();
+    };
+    row.appendChild(issue);
+    if (k.has_key) {
+      const rv = document.createElement('button'); rv.className = 'ghost'; rv.textContent = 'Revoke';
+      rv.onclick = async () => { await api('/api/keys/revoke', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: k.agent }) }); $('#keybox').style.display = 'none'; loadKeys(); };
+      row.appendChild(rv);
+    }
+    c.appendChild(row); box.appendChild(c);
+  });
+}
+function showKey(agent, key) {
+  const kb = $('#keybox'); kb.style.display = 'grid';
+  kb.innerHTML = '<div><b>' + esc(agent) + '</b> key. Copy it now; it cannot be shown again. User name: <b>' + esc(agent) + '</b>, password: the key.</div>' +
+    '<code id="theKey">' + esc(key) + '</code><div class="btns"><button id="copyKey">Copy key</button><button class="sec" id="hideKey">Done</button></div>';
+  $('#copyKey').onclick = async () => { try { await navigator.clipboard.writeText(key); $('#copyKey').textContent = 'Copied'; } catch (e) { $('#copyKey').textContent = 'Select the key and copy'; } };
+  $('#hideKey').onclick = () => { kb.style.display = 'none'; kb.innerHTML = ''; };
+}
+loadKeys().catch(() => {});
+fillTo(); loadCrew().catch(() => {}); setInterval(() => loadCrew().catch(() => {}), 15000);
 refresh();
 setInterval(refresh, 15000);
 </script>

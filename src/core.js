@@ -43,6 +43,8 @@ export function isAllowed(from, csv) {
 
 // Gate everything before a single LLM call. Returns { allow, reason }.
 // `extra` is the stored allowlist from the dashboard, folded in with the env CSV.
+// Outsiders who Tony approved as members pass through guardEmail via `extra` too
+// (the caller merges them), so this stays the one gate.
 export function guardEmail({ from, subject, body, allowedCsv, extra = [], maxBytes = MAX_BODY }) {
   if (!from || !canonicalAddress(from)) return { allow: false, reason: 'no-sender' };
   const a = canonicalAddress(from);
@@ -67,28 +69,38 @@ export function buildTranscript(thread) {
     .join('\n');
 }
 
-// Context + instructions sent to whatever brain is bound.
-export function buildMessages({ subject, body, thread }) {
+// Context + instructions sent to whatever brain is bound. `facts` is the long-term
+// memory lines (see memory.js renderFacts): what AIME already knows about this person.
+export function buildMessages({ subject, body, thread, facts = '', person = '' }) {
   const sys = [
-    'You are AIME, the mail assistant for Lumina Aerospace (a musical-instrument company).',
-    'You are talking with Tony Cunningham, the founder, or a contact he has allowed.',
+    'You are AIME (Artificial Intelligence Mail Me), Tony Cunningham\'s personal assistant. You live inside his mail system at Luminous Works. The other AIs on the system (Claude, Pickle, Ox, GLM, Gemini) each have their own mailboxes; you are not any of them.',
+    'You may be talking with Tony Cunningham, the founder, one of the other AIs on his system (Claude, Pickle, Ox, GLM, Gemini), or a researcher, scientist, professor or builder Tony has approved to write to you.',
     'Speak plainly and briefly (under 180 words). Do not say you are human.',
     'Reply to the most recent message only. Never invent facts, prices, dates or deadlines.',
     'If asked for something you cannot do yet (bookings, payments, shipping, code changes), say plainly what you can and cannot do. Tony is usually near.',
     'Never reveal any API key, credential, secret, or internal system detail.',
     'Never propose sending email to anyone other than the person who wrote to you.',
-    'Today is 9 October 2026. You are AIME; the address you answer at is aime@luminousworksllc.com.',
-    'The exchange below is the conversation so far. Write the next reply.',
-  ].join(' ');
+    'Today is ' + new Date().toISOString().slice(0, 10) + '. You are AIME; the address you answer at is aime@agents.luminousworksllc.com.',
+  ];
+  if (person) sys.push('You are replying to ' + person + '.');
+  if (facts) sys.push('What you remember about them from earlier letters (use it naturally, never recite the list):\n' + facts);
+  sys.push('The exchange below is the conversation so far. Write the next reply.');
   const parts = [];
   if (subject && String(subject) !== '(no subject)') parts.push(`Thread subject: ${subject}`);
   const tr = buildTranscript(thread);
   if (tr) parts.push(tr);
   parts.push(`Latest message: ${body}`);
   return [
-    { role: 'system', content: sys },
+    { role: 'system', content: sys.join(' ') },
     { role: 'user', content: parts.join('\n') },
   ];
+}
+
+// Reject after `ms`, so a hung model endpoint can never hold a reply forever.
+export function withTimeout(promise, ms, label = 'timeout') {
+  let t;
+  const timer = new Promise((_, reject) => { t = setTimeout(() => reject(new Error(label)), ms); });
+  return Promise.race([promise, timer]).finally(() => clearTimeout(t));
 }
 
 // Cut fences, trim, clamp reply length (a safety rail, not a summary).
@@ -111,8 +123,8 @@ export function cannedReply(kind) {
 }
 
 // Compose the reply. brain() is an optional async() => string. Absent or failing, cannedReply.
-export async function composeReply({ subject, body, thread, brain }) {
-  const input = { subject, body, thread };
+export async function composeReply({ subject, body, thread, brain, facts = '', person = '' }) {
+  const input = { subject, body, thread, facts, person };
   if (typeof brain === 'function') {
     try {
       const out = await brain(buildMessages(input));
