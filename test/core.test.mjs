@@ -14,6 +14,8 @@ import {
   cleanReply,
   cannedReply,
   composeReply,
+  composeReplyWithTools,
+  MAX_TOOL_STEPS,
 } from "../src/core.js";
 
 const TONY = "Tony Cunningham <tony@luminaaerospace.com>";
@@ -143,4 +145,89 @@ test("no brain is reached for a stranger: guard short-circuits first", async () 
   const g = guardEmail({ from: "stranger@evil.net", subject: "x", body: "y", allowedCsv: CSV });
   assert.equal(g.allow, false);
   assert.equal(called, false);
+});
+// ---------- the tool step ----------
+
+const TOOLS = [
+  { server: "stripe", tool: "create_invoice", description: "make an invoice" },
+  { server: "gmail", tool: "send", description: "send mail" },
+];
+
+test("composeReplyWithTools: no tools means the plain reply path", async () => {
+  const r = await composeReplyWithTools({ subject: "s", body: "b", thread: [], tools: [], call: async () => "", brain: async () => "plain answer" });
+  assert.equal(r.reply, "plain answer");
+  assert.deepEqual(r.used, []);
+});
+
+test("composeReplyWithTools: a tool call runs, its result is fed back, then the final reply", async () => {
+  const answers = ['{"tool":"stripe.create_invoice","args":{"amount":5}}', "Invoice made for 5."];
+  const calls = [];
+  const r = await composeReplyWithTools({
+    subject: "s", body: "make an invoice", thread: [], tools: TOOLS,
+    call: async (server, tool, args) => { calls.push([server, tool, args]); return "invoice #7"; },
+    brain: async () => answers.shift(),
+  });
+  assert.deepEqual(calls, [["stripe", "create_invoice", { amount: 5 }]]);
+  assert.equal(r.reply, "Invoice made for 5.");
+  assert.equal(r.used.length, 1);
+  assert.equal(r.used[0].ok, true);
+});
+
+test("composeReplyWithTools: the tool menu is in the system message", async () => {
+  let sys = "";
+  await composeReplyWithTools({
+    subject: "s", body: "b", thread: [], tools: TOOLS,
+    call: async () => "x",
+    brain: async (msgs) => { sys = msgs[0].content; return "done"; },
+  });
+  assert.match(sys, /stripe\.create_invoice/);
+  assert.match(sys, /gmail\.send/);
+  assert.match(sys, /\{"tool":"server\.tool","args":\{\.\.\.\}\}/);
+});
+
+test("composeReplyWithTools: an out-of-scope tool is refused and never called", async () => {
+  const calls = [];
+  const answers = ['{"tool":"calendar.create_event","args":{}}', "I cannot do that."];
+  const r = await composeReplyWithTools({
+    subject: "s", body: "b", thread: [], tools: TOOLS,
+    call: async (s, t) => { calls.push(t); return "x"; },
+    brain: async () => answers.shift(),
+  });
+  assert.deepEqual(calls, []);
+  assert.equal(r.reply, "I cannot do that.");
+  assert.deepEqual(r.used, []);
+});
+
+test("composeReplyWithTools: a failing tool is reported to the model, not thrown", async () => {
+  const answers = ['{"tool":"gmail.send","args":{}}', "Sending failed, sorry."];
+  const r = await composeReplyWithTools({
+    subject: "s", body: "b", thread: [], tools: TOOLS,
+    call: async () => { throw new Error("no token"); },
+    brain: async () => answers.shift(),
+  });
+  assert.equal(r.used[0].ok, false);
+  assert.match(r.used[0].result, /no token/);
+  assert.equal(r.reply, "Sending failed, sorry.");
+});
+
+test("composeReplyWithTools: after MAX_TOOL_STEPS the model must answer in plain text", async () => {
+  let calls = 0;
+  const r = await composeReplyWithTools({
+    subject: "s", body: "b", thread: [], tools: TOOLS,
+    call: async () => { calls++; return "again"; },
+    brain: async () => '{"tool":"gmail.send","args":{}}',
+  });
+  assert.equal(calls, MAX_TOOL_STEPS);
+  // The last brain answer is still a tool request, but no more tools may run:
+  // it is returned as cleaned text rather than looping.
+  assert.equal(r.reply, '{"tool":"gmail.send","args":{}}');
+});
+
+test("composeReplyWithTools: a brain failure degrades to the canned reply", async () => {
+  const r = await composeReplyWithTools({
+    subject: "s", body: "b", thread: [], tools: TOOLS,
+    call: async () => "x",
+    brain: async () => { throw new Error("down"); },
+  });
+  assert.match(r.reply, /thinking engine just stumbled/);
 });

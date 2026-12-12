@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rpc, initRequest, parseRpc, parseServer, canUse, scopedTools, callMcp, listServerTools, MCP_PROTOCOL_VERSION } from "../src/mcp.js";
+import { rpc, initRequest, parseRpc, parseServer, canUse, scopedTools, callMcp, listServerTools, resultText, MCP_PROTOCOL_VERSION } from "../src/mcp.js";
 
 // ---------- JSON-RPC ----------
 
@@ -138,4 +138,11 @@ test("listServerTools handshakes first, then lists, and clamps the rows", async 
   assert.equal(out.tools.length, 1);
   assert.equal(out.tools[0].name, "send");
   assert.equal(out.tools[0].description.length, 400);
+});
+
+test("resultText flattens MCP content to plain text and falls back to structuredContent", () => {
+  assert.equal(resultText({ content: [{ type: "text", text: "hello" }, { type: "image" }, { type: "text", text: "world" }] }), "hello\n[image]\nworld");
+  assert.equal(resultText({ structuredContent: { n: 1 } }), '{"n":1}');
+  assert.equal(resultText(null), "");
+  assert.equal(resultText({ content: [{ type: "text", text: "x".repeat(9000) }] }).length, 4000);
 });

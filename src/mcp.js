@@ -219,6 +219,37 @@ export async function recentMcpCalls(db, limit = 50) {
 }
 
 // The secret for a server, from the Worker environment (MCP_AUTH_<NAME>).
+// Run one tool for one caller, end to end: scope check, token, JSON-RPC call, and
+// the call log. Returns { ok, result } or { ok:false, error }. Used by the reply
+// path and by /api/mcp/call alike.
+export async function runTool(db, env, { agent, server: name, tool, args }) {
+  const server = await getServer(db, name);
+  const scope = canUse(server, agent);
+  if (!scope.ok) {
+    await logMcpCall(db, { agent, server: name, tool, ok: false, detail: scope.reason });
+    return { ok: false, error: scope.reason };
+  }
+  const known = (server.tools || []).some((t) => t.name === tool);
+  if (!known) return { ok: false, error: "unknown tool (sync the server first)" };
+  const tok = serverToken(env, server);
+  if (server.auth_header && !tok) return { ok: false, error: "no token: set " + server.secret + " as a Worker secret" };
+  const r = await callMcp(server, "tools/call", { name: String(tool), arguments: args && typeof args === "object" ? args : {} }, tok);
+  await logMcpCall(db, { agent, server: server.name, tool: String(tool), ok: r.ok, detail: r.ok ? "" : r.error });
+  return r.ok ? { ok: true, result: r.result } : { ok: false, error: r.error };
+}
+
+// A tool result as plain text for the model: MCP returns { content: [...] }.
+export function resultText(result) {
+  const parts = [];
+  (result && Array.isArray(result.content) ? result.content : []).forEach((c) => {
+    if (!c) return;
+    if (c.type === "text" && c.text) parts.push(String(c.text));
+    else if (c.type) parts.push("[" + c.type + "]");
+  });
+  if (!parts.length && result && result.structuredContent) parts.push(JSON.stringify(result.structuredContent));
+  return parts.join("\n").slice(0, 4000);
+}
+
 export function serverToken(env, server) {
   return (env && server && env[server.secret || "MCP_AUTH_" + String(server.name).toUpperCase().replace(/-/g, "_")]) || "";
 }
@@ -278,19 +309,11 @@ export async function serveMcp(request, env, url, who) {
   // Call a tool: {"server":"stripe","tool":"create_invoice","args":{...}}
   if (p === "/api/mcp/call" && request.method === "POST") {
     const b = await body();
-    const server = await getServer(db, String(b.server || ""));
-    const scope = canUse(server, me);
-    if (!scope.ok) {
-      await logMcpCall(db, { agent: me, server: String(b.server || ""), tool: String(b.tool || ""), ok: false, detail: scope.reason });
-      return json({ error: scope.reason }, scope.reason === "unknown-server" ? 404 : 403);
+    const r = await runTool(db, env, { agent: me, server: String(b.server || ""), tool: String(b.tool || ""), args: b.args });
+    if (!r.ok) {
+      const status = r.error === "unknown-server" ? 404 : r.error === "not-allowed" || r.error === "disabled" ? 403 : /^no token/.test(r.error) ? 400 : r.error.startsWith("unknown tool") ? 400 : 502;
+      return json({ error: r.error }, status);
     }
-    const known = (server.tools || []).some((t) => t.name === b.tool);
-    if (!known) return json({ error: "unknown tool (sync the server first)" }, 400);
-    const tok = serverToken(env, server);
-    if (server.auth_header && !tok) return json({ error: "no token: set " + server.secret + " as a Worker secret" }, 400);
-    const r = await callMcp(server, "tools/call", { name: String(b.tool), arguments: b.args && typeof b.args === "object" ? b.args : {} }, tok);
-    await logMcpCall(db, { agent: me, server: server.name, tool: String(b.tool), ok: r.ok, detail: r.ok ? "" : r.error });
-    if (!r.ok) return json({ error: r.error }, 502);
     return json({ ok: true, result: r.result });
   }
 

@@ -6,7 +6,7 @@ import {
   isAutoReplyEmail,
 } from "agents/email";
 import PostalMime from "postal-mime";
-import { guardEmail, remember, composeReply, cannedReply, canonicalAddress, withTimeout } from "./core.js";
+import { guardEmail, remember, composeReply, composeReplyWithTools, cannedReply, canonicalAddress, withTimeout } from "./core.js";
 import { logMessage, logEvent, listAllow } from "./db.js";
 import { checkAuth, serveApi, renderDashboard } from "./dashboard.js";
 import { renderConsole } from "./console.js";
@@ -15,7 +15,7 @@ import { localPart, receive, serveMail, serveKeys, verifyAgentKey, putMail, isAg
 import { classifySender, getMember, recordJoin, markJoinReplied, joinReplyAllowed, joinReplyText, isServiceAddress, memberUsageAllowed, countPending } from "./members.js";
 import { parseFacts, rememberFacts, listFacts, renderFacts, EXTRACT_PROMPT } from "./memory.js";
 import { servePeople } from "./people.js";
-import { serveMcp } from "./mcp.js";
+import { serveMcp, listServers, scopedTools, runTool, resultText } from "./mcp.js";
 import { serveVoice } from "./voice.js";
 import { roster, modelConfig, serveSettings } from "./settings.js";
 
@@ -207,17 +207,43 @@ export class EmailAgent extends Agent {
     }
     const person = member && member.name ? `${member.name} <${from}>` : from;
 
+    // The MCP tools the writer may reach. A mail sender is either Tony (owner) or
+    // one of the crew agents, so the scope is theirs; a member or stranger gets none.
+    let tools = [];
+    try {
+      const caller = who.mode === "owner" ? "owner" : who.mode === "agent" ? who.agent : "";
+      if (caller) tools = scopedTools(await listServers(this.env.DB), caller);
+    } catch (e) {
+      console.error(`[aime] mcp tools read failed: ${e && e.message}`);
+    }
+    const mcpCall = async (server, tool, args) => {
+      const r = await runTool(this.env.DB, this.env, { agent: "aime", server, tool, args });
+      if (!r.ok) throw new Error(r.error);
+      return resultText(r.result);
+    };
+
     // Compose the reply. A brain failure degrades to a canned, honest reply.
     let result;
     try {
-      result = await composeReply({
-        subject,
-        body,
-        thread: thread1,
-        facts,
-        person,
-        brain: (messages) => askModel(this.env, messages, { maxTokens: 512 }),
-      });
+      result = tools.length
+        ? await composeReplyWithTools({
+            subject,
+            body,
+            thread: thread1,
+            facts,
+            person,
+            tools,
+            call: mcpCall,
+            brain: (messages) => askModel(this.env, messages, { maxTokens: 512 }),
+          })
+        : await composeReply({
+            subject,
+            body,
+            thread: thread1,
+            facts,
+            person,
+            brain: (messages) => askModel(this.env, messages, { maxTokens: 512 }),
+          });
     } catch (e) {
       console.error(`[aime] brain error: ${e && e.message}`);
       result = { reply: cannedReply("brain"), subject: `re: ${subject}` };

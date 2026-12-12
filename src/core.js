@@ -122,6 +122,66 @@ export function cannedReply(kind) {
   }
 }
 
+export const MAX_TOOL_STEPS = 3; // tool calls one reply may make, so a loop cannot run away
+export const MAX_TOOL_RESULT = 4000; // characters of a tool result fed back to the model
+const TOOL_RE = /\{\s*"tool"\s*:\s*"([^"]+)"\s*(?:,\s*"args"\s*:\s*(\{[\s\S]*?\}))?\s*\}/;
+
+// The one tool step of a reply. `tools` is [{server, tool, description}] from the
+// scoped registry; `call(server, tool, args)` runs one and returns its result text.
+// The model may answer with a plain reply, or with {"tool":"server.tool","args":{...}}
+// as the whole message. After MAX_TOOL_STEPS calls it must answer in plain text.
+// Returns { reply, used: [{server, tool, ok, result}] }. Never throws.
+export async function composeReplyWithTools({ subject, body, thread, brain, facts = '', person = '', tools = [], call }) {
+  const input = { subject, body, thread, facts, person };
+  const list = Array.isArray(tools) ? tools.filter((t) => t && t.server && t.tool) : [];
+  if (typeof brain !== 'function') return { reply: cannedReply('nobrain'), subject: `re: ${subject}`, used: [] };
+  if (!list.length || typeof call !== 'function') return { ...(await composeReply({ ...input, brain })), used: [] };
+
+  const menu = list.map((t) => `- ${t.server}.${t.tool}${t.description ? ': ' + t.description : ''}`).join('\n');
+  const toolNote = [
+    'You can use these tools if the letter asks for something only a tool can do:',
+    menu,
+    'To use one, answer with ONLY this JSON and nothing else: {"tool":"server.tool","args":{...}}.',
+    'Use at most ' + MAX_TOOL_STEPS + ' tool calls, and only when the letter clearly asks for it. After a tool runs you will see its result and write the final reply.',
+  ].join('\n');
+
+  const msgs = buildMessages(input);
+  msgs[0] = { ...msgs[0], content: msgs[0].content + ' ' + toolNote };
+  const used = [];
+  for (let step = 0; step <= MAX_TOOL_STEPS; step++) {
+    let out = '';
+    try {
+      out = await brain(msgs);
+    } catch (e) {
+      return { reply: cannedReply('brain'), subject: `re: ${subject}`, used };
+    }
+    const m = step < MAX_TOOL_STEPS ? TOOL_RE.exec(String(out || '')) : null;
+    if (!m) return { reply: cleanReply(out), subject: `re: ${subject}`, used };
+    const name = m[1];
+    const t = list.find((x) => x.server + '.' + x.tool === name);
+    if (!t) {
+      // A tool that is not in this agent's scope: say so, and let it answer plainly.
+      msgs.push({ role: 'assistant', content: String(out).slice(0, 500) });
+      msgs.push({ role: 'user', content: `The tool "${name}" is not available to you. Do not ask for it again; answer the letter in plain text.` });
+      continue;
+    }
+    let args = {};
+    try { args = m[2] ? JSON.parse(m[2]) : {}; } catch (e) { args = {}; }
+    let result = '';
+    let ok = true;
+    try {
+      result = String((await call(t.server, t.tool, args)) || '');
+    } catch (e) {
+      ok = false;
+      result = 'The tool failed: ' + String((e && e.message) || e);
+    }
+    used.push({ server: t.server, tool: t.tool, ok, result: result.slice(0, 200) });
+    msgs.push({ role: 'assistant', content: String(out).slice(0, 500) });
+    msgs.push({ role: 'user', content: `Result of ${name}:\n` + result.slice(0, MAX_TOOL_RESULT) + '\n\nNow write the final reply to the letter in plain text.' });
+  }
+  return { reply: cannedReply('brain'), subject: `re: ${subject}`, used };
+}
+
 // Compose the reply. brain() is an optional async() => string. Absent or failing, cannedReply.
 export async function composeReply({ subject, body, thread, brain, facts = '', person = '' }) {
   const input = { subject, body, thread, facts, person };
