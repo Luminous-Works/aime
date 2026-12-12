@@ -128,6 +128,14 @@ export function renderDashboard() {
   .ac .btns { display:flex; gap:8px; flex-wrap:wrap; }
   .keybox { margin:0 16px 16px; padding:14px; border:2px solid var(--hi); border-radius:10px; background:#1b1a10; display:none; gap:8px; }
   .keybox code { font:700 20px/1.4 ui-monospace,Consolas,monospace; color:var(--hi); word-break:break-all; user-select:all; }
+  .pill { border-radius:999px; padding:1px 8px; font-size:12px; font-weight:700; margin-left:6px; }
+  .pill.pending { background:var(--hi); color:#111; }
+  .pill.approved { background:var(--ok); color:#111; }
+  .pill.blocked { background:var(--bad); color:#fff; }
+  .mem { padding:12px 16px; display:none; border-top:1px solid var(--line); }
+  .mem h3 { margin:0 0 8px; font-size:14px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+  .mem li { cursor:default; display:flex; gap:8px; align-items:baseline; }
+  .mem li span { flex:1; }
   button.sec { background:transparent; color:var(--tx); border:2px solid var(--line); }
 </style></head>
 <body>
@@ -151,6 +159,11 @@ export function renderDashboard() {
     <h2>Agents &amp; keys</h2>
     <div class="acards" id="acards"></div>
     <div class="keybox" id="keybox"></div>
+  </section>
+  <section class="panel">
+    <h2>People <span id="peopleN"></span></h2>
+    <ul id="people"></ul>
+    <div class="mem" id="memBox"></div>
   </section>
   <section class="panel">
     <h2>Allowlist</h2>
@@ -234,10 +247,54 @@ function drawEvents(evs) {
   });
 }
 
+let PEOPLE = [], MEMADDR = null;
+function drawPeople(list) {
+  PEOPLE = list;
+  const ul = $('#people'); ul.innerHTML = '';
+  $('#peopleN').textContent = list.length ? '(' + list.length + ')' : '';
+  if (!list.length) { ul.innerHTML = '<li class="empty">Nobody has written in yet.</li>'; return; }
+  list.forEach(m => {
+    const li = document.createElement('li');
+    li.innerHTML = '<div class="from">' + esc(m.name || m.addr) + '<span class="pill ' + esc(m.status) + '">' + esc(m.status) + '</span></div>' +
+                   '<div class="when">' + esc(m.addr) + ' · since ' + when(m.created_at) + '</div>';
+    li.onclick = () => openMemory(m.addr);
+    if (m.status !== 'approved') {
+      const ok = document.createElement('button'); ok.textContent = 'approve';
+      ok.onclick = async (e) => { e.stopPropagation(); await api('/api/members/status', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ addr: m.addr, status: 'approved' }) }); refresh(); };
+      li.appendChild(ok);
+    }
+    if (m.status !== 'blocked') {
+      const no = document.createElement('button'); no.className = 'ghost'; no.textContent = 'block';
+      no.onclick = async (e) => { e.stopPropagation(); await api('/api/members/status', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ addr: m.addr, status: 'blocked' }) }); refresh(); };
+      li.appendChild(no);
+    }
+    ul.appendChild(li);
+  });
+}
+
+async function openMemory(addr) {
+  MEMADDR = addr;
+  const box = $('#memBox');
+  box.style.display = 'block';
+  box.innerHTML = '<h3>Memory · ' + esc(addr) + '</h3><ul id="memList"><li class="empty">loading…</li></ul>';
+  const facts = await api('/api/memory?addr=' + encodeURIComponent(addr));
+  const ul = $('#memList'); ul.innerHTML = '';
+  if (!facts.length) { ul.innerHTML = '<li class="empty">Nothing remembered yet. Facts are learned from each exchange.</li>'; return; }
+  facts.forEach(f => {
+    const li = document.createElement('li');
+    li.innerHTML = '<span>' + esc(f.fact) + '</span><span class="when">' + when(f.last_seen) + '</span>';
+    const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'forget';
+    b.onclick = async (e) => { e.stopPropagation(); await api('/api/memory?addr=' + encodeURIComponent(addr) + '&id=' + f.id, { method: 'DELETE' }); openMemory(addr); };
+    li.appendChild(b);
+    ul.appendChild(li);
+  });
+}
+
 async function refresh() {
   try {
-    const [s, ts, evs, allow] = await Promise.all([api('/api/stats'), api('/api/threads'), api('/api/events'), api('/api/allow')]);
-    drawCards(s); drawThreads(ts); drawEvents(evs); drawAllow(allow);
+    const [s, ts, evs, allow, people] = await Promise.all([api('/api/stats'), api('/api/threads'), api('/api/events'), api('/api/allow'), api('/api/members')]);
+    drawCards(s); drawThreads(ts); drawEvents(evs); drawAllow(allow); drawPeople(people);
+    if (MEMADDR && $('#memBox').style.display === 'block') openMemory(MEMADDR);
   } catch (e) { $('#who').textContent = 'load failed (' + e.message + ')'; }
 }
 

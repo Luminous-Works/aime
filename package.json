@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/core.test.mjs",
+    "test": "node --test test/core.test.mjs test/mailbox.test.mjs test/pollcap.test.mjs test/presence.test.mjs test/members.test.mjs test/memory.test.mjs",
     "dev": "wrangler dev"
   },
   "dependencies": {
