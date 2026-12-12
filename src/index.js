@@ -16,7 +16,7 @@ import { classifySender, getMember, recordJoin, markJoinReplied, joinReplyAllowe
 import { parseFacts, rememberFacts, listFacts, renderFacts, EXTRACT_PROMPT } from "./memory.js";
 import { servePeople } from "./people.js";
 
-export const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_BODY = 6000;
 const BRAIN_TIMEOUT_MS = 25000; // a hung model endpoint must not hold a reply forever
 const EXTRACT_TIMEOUT_MS = 15000;
@@ -298,7 +298,10 @@ export default {
           headers: { "www-authenticate": 'Basic realm="AIME", charset="UTF-8"' },
         });
       }
-      return new Response(url.pathname === "/classic" ? renderDashboard() : renderConsole(), {
+      // The crew card shows the brain that actually answers mail: the configured
+      // OpenAI-compatible model when AIME_LLM_URL is set, else Workers AI.
+      const brain = env.AIME_LLM_URL ? (env.AIME_LLM_MODEL || "custom endpoint") : "Workers AI";
+      return new Response(url.pathname === "/classic" ? renderDashboard() : renderConsole(brain), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
       });
     }
