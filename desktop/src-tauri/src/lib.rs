@@ -195,9 +195,17 @@ fn open_dashboard(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| format!("Cannot open {base}: {e}"))
 }
 
+/// Open the dashboard at the address typed in the setup window (it need not be
+/// saved yet); with nothing typed, use the saved one.
 #[tauri::command]
-fn open_in_browser(app: AppHandle) -> Result<(), String> {
-    open_dashboard(&app)
+fn open_in_browser(app: AppHandle, url: Option<String>) -> Result<(), String> {
+    let typed = normalize_url(url.as_deref().unwrap_or(""));
+    if typed.is_empty() {
+        return open_dashboard(&app);
+    }
+    app.opener()
+        .open_url(typed.clone(), None::<String>)
+        .map_err(|e| format!("Cannot open {typed}: {e}"))
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {

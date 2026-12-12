@@ -72,7 +72,9 @@
   async function load() {
     try {
       const s = await invoke('get_settings');
-      $('url').value = s.url || ''; $('username').value = s.username || ''; $('password').value = s.password || '';
+      // No saved server yet: offer the local dev address as a real value, not a
+      // placeholder, so Open dashboard works before the first save.
+      $('url').value = s.url || 'http://127.0.0.1:8787'; $('username').value = s.username || ''; $('password').value = s.password || '';
       if (s.url) setStatus('Saved server: ' + s.url);
     } catch (e) { setStatus(String(e), 'bad'); }
   }
@@ -96,7 +98,7 @@
   };
 
   $('dash').onclick = async () => {
-    try { await invoke('open_in_browser'); setStatus('Opened in your browser.', 'ok'); }
+    try { await invoke('open_in_browser', { url: $('url').value }); setStatus('Opened in your browser.', 'ok'); }
     catch (e) { setStatus(String(e), 'bad'); }
   };
 
