@@ -1,6 +1,6 @@
 // AIME — admin dashboard. Served by the same Worker as the mail path.
 // NOTE: this is admin UI, not DSP — plain HTML/CSS/JS on purpose, no framework,
-// no build step. Large type and saturated accent (Tony is visually impaired).
+// no build step. Large type and a saturated accent, for low vision and glare.
 // Auth is HTTP Basic against AIME_ADMIN_TOKEN (fail closed). Put Cloudflare
 // Access in front later for a real login wall.
 import {
@@ -69,86 +69,102 @@ export function renderDashboard() {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AIME — mail</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#0b0b0e; --panel:#141419; --line:#2a2a33; --tx:#f2f2f7; --dim:#a7a7b4; --hi:#F6DF4F; --bad:#ff5d5d; --ok:#5dffa0; }
+  /* Same palette as Mission Control (src/console.js): deep blue-black, green, gold. */
+  :root { --bg:#020609; --bg1:#060d14; --bg2:#0b1825; --panel:#060d14; --line:rgba(46,204,113,.16); --line2:rgba(46,204,113,.35); --tx:#e6eef7; --dim:#8fa8ba; --muted:#4a6577; --hi:#e8b84b; --green:#2ECC71; --bad:#ff4d3d; --ok:#2ECC71;
+    --mono:'JetBrains Mono','Courier New',monospace; --head:'Rajdhani','Arial Narrow',sans-serif; --body:'Crimson Text',Georgia,serif; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--tx); font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif; }
-  header { padding:18px 24px; border-bottom:2px solid var(--line); display:flex; align-items:baseline; gap:16px; }
-  h1 { font-size:24px; margin:0; letter-spacing:.02em; }
-  h1 b { color:var(--hi); }
-  .sub { color:var(--dim); font-size:14px; }
+  body { margin:0; background:radial-gradient(1200px 600px at 70% -10%,#0b2a1c 0%,transparent 60%),var(--bg); color:var(--tx); font:18px/1.45 var(--body); }
+  header { padding:14px 24px; border-bottom:1px solid var(--line2); background:linear-gradient(180deg,var(--bg2),var(--bg1)); display:flex; align-items:baseline; gap:16px; }
+  h1 { font:700 26px var(--head); letter-spacing:.14em; margin:0; text-transform:uppercase; }
+  h1 b { color:var(--green); text-shadow:0 0 14px rgba(46,204,113,.55); }
+  .sub { color:var(--dim); font:500 13px var(--mono); letter-spacing:.12em; text-transform:uppercase; }
   main { padding:24px; display:grid; gap:24px; grid-template-columns:320px 1fr; align-items:start; }
   .cards { display:flex; gap:12px; flex-wrap:wrap; grid-column:1/-1; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 18px; min-width:150px; }
-  .card .n { font-size:34px; font-weight:700; color:var(--hi); font-variant-numeric:tabular-nums; }
-  .card .k { color:var(--dim); font-size:13px; text-transform:uppercase; letter-spacing:.06em; }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
-  .panel h2 { margin:0; padding:12px 16px; font-size:14px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); border-bottom:1px solid var(--line); }
+  .card { background:linear-gradient(180deg,var(--bg2),var(--bg1)); border:1px solid var(--line); border-radius:10px; padding:14px 18px; min-width:150px; position:relative; overflow:hidden; }
+  .card:before { content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--green); }
+  .card .n { font:700 34px var(--head); color:var(--tx); font-variant-numeric:tabular-nums; }
+  .card .k { color:var(--dim); font:500 13px var(--mono); text-transform:uppercase; letter-spacing:.14em; }
+  .panel { background:var(--bg1); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .panel h2 { margin:0; padding:12px 16px; font:700 14px var(--mono); letter-spacing:.2em; text-transform:uppercase; color:var(--dim); border-bottom:1px solid var(--line); }
   ul { list-style:none; margin:0; padding:0; max-height:60vh; overflow:auto; }
   li { padding:10px 16px; border-bottom:1px solid var(--line); cursor:pointer; }
-  li:hover { background:#1c1c23; }
+  li:hover { background:rgba(46,204,113,.08); }
   li .from { font-weight:600; }
-  li .when { color:var(--dim); font-size:12px; }
-  li .n { color:var(--hi); font-size:12px; }
+  li .when { color:var(--dim); font:12px var(--mono); }
+  li .n { color:var(--hi); font:12px var(--mono); }
   .msgs { padding:16px; display:grid; gap:12px; }
   .msg { border-left:3px solid var(--line); padding:6px 12px; }
   .msg.in { border-color:var(--hi); }
-  .msg.out { border-color:var(--ok); }
-  .msg .meta { color:var(--dim); font-size:12px; margin-bottom:4px; }
+  .msg.out { border-color:var(--green); }
+  .msg .meta { color:var(--dim); font:12px var(--mono); margin-bottom:4px; }
   .msg pre { white-space:pre-wrap; word-break:break-word; margin:0; font:inherit; }
   .row { display:flex; gap:8px; padding:10px 16px; align-items:center; }
-  input { background:#0b0b0e; color:var(--tx); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; flex:1; }
-  button { background:var(--hi); color:#111; border:0; border-radius:8px; padding:8px 14px; font:inherit; font-weight:600; cursor:pointer; }
-  button.ghost { background:transparent; color:var(--bad); border:1px solid var(--line); padding:4px 8px; }
+  input { background:var(--bg); color:var(--tx); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; flex:1; }
+  button { background:var(--green); color:#04140b; border:0; border-radius:8px; padding:8px 14px; font:700 15px var(--head); letter-spacing:.08em; text-transform:uppercase; cursor:pointer; }
+  button:hover { filter:brightness(1.1); }
+  button.ghost { background:transparent; color:var(--bad); border:1px solid var(--line); padding:4px 8px; font:500 13px var(--mono); }
   .drop { color:var(--bad); }
   .empty { padding:16px; color:var(--dim); }
   .crew { grid-column:1/-1; }
   .tabs { display:flex; gap:8px; flex-wrap:wrap; padding:12px 16px; border-bottom:1px solid var(--line); }
-  .tab { background:transparent; color:var(--tx); border:2px solid var(--line); border-radius:999px; padding:8px 16px; font-size:16px; font-weight:700; }
-  .tab.on { background:var(--hi); color:#111; border-color:var(--hi); }
-  .tab .badge { background:var(--bad); color:#fff; border-radius:999px; padding:1px 8px; margin-left:8px; font-size:13px; }
+  .tab { background:transparent; color:var(--tx); border:1px solid var(--line); border-radius:999px; padding:8px 16px; font:700 15px var(--head); letter-spacing:.08em; text-transform:uppercase; }
+  .tab.on { background:rgba(46,204,113,.12); color:var(--green); border-color:var(--line2); }
+  .tab .badge { background:var(--hi); color:#201500; border-radius:999px; padding:1px 8px; margin-left:8px; font:700 13px var(--mono); }
   .mail { padding:16px; display:grid; gap:12px; max-height:55vh; overflow:auto; }
-  .mm { background:#101015; border:1px solid var(--line); border-left:5px solid var(--line); border-radius:8px; padding:10px 14px; }
-  .mm.in { border-left-color:var(--hi); } .mm.out { border-left-color:var(--ok); } .mm.new { background:#1b1a10; }
-  .mm .meta { color:var(--dim); font-size:13px; margin-bottom:4px; }
-  .mm .subj { font-weight:700; font-size:17px; }
+  .mm { background:var(--bg); border:1px solid var(--line); border-left:5px solid var(--line); border-radius:8px; padding:10px 14px; }
+  .mm.in { border-left-color:var(--hi); } .mm.out { border-left-color:var(--green); } .mm.new { background:rgba(232,184,75,.06); }
+  .mm .meta { color:var(--dim); font:13px var(--mono); margin-bottom:4px; }
+  .mm .subj { font:700 18px var(--head); letter-spacing:.04em; }
   .mm pre { display:none; white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font:inherit; font-size:16px; }
   .mm.open pre { display:block; }
   .mm.open { cursor:default; }
   .mm .subj, .mm .meta { cursor:pointer; }
   .mm button.ghost { margin-top:8px; }
-  .mm .tag { background:var(--hi); color:#111; border-radius:6px; padding:0 6px; font-size:12px; font-weight:700; margin-left:6px; }
-  .compose { display:grid; gap:8px; padding:14px 16px; border-top:1px solid var(--line); background:#0f0f14; }
+  .mm .tag { background:var(--hi); color:#201500; border-radius:6px; padding:0 6px; font:700 12px var(--mono); margin-left:6px; }
+  .compose { display:grid; gap:8px; padding:14px 16px; border-top:1px solid var(--line); background:var(--bg2); }
   .compose .r1 { display:flex; gap:8px; flex-wrap:wrap; }
-  select, textarea { background:#0b0b0e; color:var(--tx); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
+  select, textarea { background:var(--bg); color:var(--tx); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
   textarea { width:100%; min-height:90px; resize:vertical; }
-  #sendNote { color:var(--ok); font-size:14px; }
+  #sendNote { color:var(--green); font-size:14px; }
   .agents { grid-column:1/-1; }
   .acards { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; padding:16px; }
-  .ac { background:#101015; border:1px solid var(--line); border-radius:10px; padding:14px; display:grid; gap:8px; }
-  .ac .nm { font-size:20px; font-weight:800; }
-  .ac .st { color:var(--dim); font-size:14px; }
-  .ac .st.live { color:var(--ok); }
+  .ac { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:14px; display:grid; gap:8px; }
+  .ac .nm { font:700 22px var(--head); letter-spacing:.06em; text-transform:uppercase; }
+  .ac .st { color:var(--dim); font:14px var(--mono); }
+  .ac .st.live { color:var(--green); }
   .ac .btns { display:flex; gap:8px; flex-wrap:wrap; }
-  .keybox { margin:0 16px 16px; padding:14px; border:2px solid var(--hi); border-radius:10px; background:#1b1a10; display:none; gap:8px; }
-  .keybox code { font:700 20px/1.4 ui-monospace,Consolas,monospace; color:var(--hi); word-break:break-all; user-select:all; }
-  .pill { border-radius:999px; padding:1px 8px; font-size:12px; font-weight:700; margin-left:6px; }
-  .pill.pending { background:var(--hi); color:#111; }
-  .pill.approved { background:var(--ok); color:#111; }
+  .keybox { margin:0 16px 16px; padding:14px; border:1px solid var(--hi); border-radius:10px; background:rgba(232,184,75,.07); display:none; gap:8px; }
+  .keybox code { font:700 20px/1.4 var(--mono); color:var(--hi); word-break:break-all; user-select:all; }
+  .pill { border-radius:999px; padding:1px 8px; font:700 12px var(--mono); margin-left:6px; }
+  .pill.pending { background:var(--hi); color:#201500; }
+  .pill.approved { background:var(--green); color:#04140b; }
   .pill.blocked { background:var(--bad); color:#fff; }
   .people { grid-column:1/-1; }
   .peoplegrid { display:grid; grid-template-columns:minmax(260px,1fr) minmax(0,1.6fr); align-items:start; }
   @media(max-width:900px){ .peoplegrid { grid-template-columns:1fr; } }
   .peoplegrid ul { max-height:none; }
   .mem { padding:12px 16px; display:none; border-left:1px solid var(--line); min-height:60px; }
-  .mem h3 { margin:0 0 8px; font-size:14px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+  .mem h3 { margin:0 0 8px; font:700 13px var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
   .mem li { cursor:default; display:flex; gap:8px; align-items:baseline; }
   .mem li span.fact { flex:1; line-height:1.45; }
   .mem li span.when { white-space:nowrap; }
-  button.sec { background:transparent; color:var(--tx); border:2px solid var(--line); }
+  button.sec { background:transparent; color:var(--tx); border:1px solid var(--line2); }
+  /* Help: the "how to hook up your own models" reference. */
+  .help { grid-column:1/-1; }
+  .help .hrow { padding:12px 16px; border-bottom:1px solid var(--line); }
+  .help .hrow:last-child { border-bottom:0; }
+  .help b { font:700 17px var(--head); letter-spacing:.05em; text-transform:uppercase; color:var(--green); }
+  .help p { margin:6px 0; color:var(--tx); }
+  .help .muted { color:var(--dim); }
+  .help code, .help pre { font-family:var(--mono); font-size:14px; }
+  .help code { background:rgba(46,204,113,.09); border:1px solid var(--line); border-radius:5px; padding:0 5px; color:var(--hi); }
+  .help pre { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow:auto; margin:8px 0; color:var(--tx); }
 </style></head>
 <body>
-<header><h1><b>AIME</b> mail</h1><span class="sub" id="who"></span></header>
+<header><h1><b>AIME</b> · Mail Admin</h1><span class="sub" id="who"></span><span class="sub" style="margin-left:auto"><a href="/" style="color:var(--green);text-decoration:none">Mission Control →</a></span></header>
 <main>
   <div class="cards" id="cards"></div>
   <section class="panel crew">
@@ -161,7 +177,7 @@ export function renderDashboard() {
         <select id="toWho"></select>
         <input id="subj" placeholder="subject" autocomplete="off">
       </div>
-      <textarea id="body" placeholder="Write to the crew as Tony..."></textarea>
+      <textarea id="body" placeholder="Write to the crew..."></textarea>
       <div class="row" style="padding:0"><button id="sendBtn">Send</button><span id="sendNote"></span></div>
     </div>
   </section>
@@ -190,6 +206,30 @@ export function renderDashboard() {
   <section class="panel" style="grid-column:1/-1">
     <h2>Dropped / blocked</h2>
     <ul id="events"></ul>
+  </section>
+  <section class="panel help">
+    <h2>Help · bring your own models, subscriptions and voice</h2>
+    <div class="hrow">
+      <b>The brain that answers your mail</b>
+      <p>AIME talks to any model server that speaks the OpenAI chat-completions API. That covers a hosted subscription (SubQ, OpenRouter, Together, Groq, Fireworks, DeepInfra, OpenAI itself, an Anthropic or Google gateway…) and a model running on your own machine (Ollama, LM Studio, llama.cpp, vLLM).</p>
+      <p class="muted">You give the worker three settings, and nothing else changes:</p>
+      <pre>AIME_LLM_URL      https://your-provider.example/v1/chat/completions
+AIME_LLM_API_KEY  your key (a secret: wrangler secret put AIME_LLM_API_KEY)
+AIME_LLM_MODEL    the model name exactly as the provider lists it</pre>
+      <p class="muted">For local development put them in <code>.dev.vars</code>; for the deployed worker use <code>wrangler secret put</code> (key) and <code>[vars]</code> in <code>wrangler.toml</code> (URL and model). With no URL set, AIME falls back to Cloudflare Workers AI. The Crew card in Mission Control always shows which brain is answering.</p>
+    </div>
+    <div class="hrow">
+      <b>A model on your own machine</b>
+      <p>Ollama: <code>ollama serve</code>, then point AIME at <code>http://localhost:11434/v1/chat/completions</code> with model <code>llama3.1</code> (or whatever you pulled). LM Studio uses <code>http://localhost:1234/v1/chat/completions</code>. A local model on <code>localhost</code> only works when the worker runs on that same machine (like <code>wrangler dev --local</code>); a deployed worker in the cloud cannot reach your laptop, so use a hosted endpoint or a tunnel there.</p>
+    </div>
+    <div class="hrow">
+      <b>Your memory</b>
+      <p>AIME remembers people in its own database, and you can feed it more: POST a list of facts to <code>/api/memory</code>, or import an Obsidian vault with <code>node scripts/import-obsidian.mjs &lt;vault folder&gt;</code>. Profile facts outrank notes when the prompt is built, so what matters most is what AIME reads first.</p>
+    </div>
+    <div class="hrow">
+      <b>Your voice</b>
+      <p>In AIME Chat, press the speaker button to hear AIME's replies read aloud (your browser's own voices, no key needed), or the one next to a message to hear that message. For a polished voiceover, set <code>ELEVENLABS_API_KEY</code> (optionally <code>AIME_VOICE_ID</code>) and use <code>/api/voice/speak</code> with <code>{ "text": "…" }</code>; the reply is an audio file. Never share a key in a message.</p>
+    </div>
   </section>
 </main>
 <script>

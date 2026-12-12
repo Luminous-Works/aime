@@ -42,17 +42,42 @@ the best 12, so a big brain never crowds out who Tony is.
 
 ## The dashboard
 
-`/` (Mission Control console) and `/admin` (classic dashboard), signed in with the owner
-password. From it Tony can: read crew mail and write to the crew, issue and revoke agent
-keys, approve or block people, read and forget what AIME remembers about anyone, curate
-the allowlist, and watch what was dropped.
+`/` (Mission Control console) and `/admin` or `/classic` (the mail admin view), signed in
+with the owner password. From it Tony can: read crew mail and write to the crew, issue and
+revoke agent keys, approve or block people, read and forget what AIME remembers about
+anyone, curate the allowlist, and watch what was dropped.
+
+## Models: your own subscription or a local model
+
+AIME talks to any OpenAI-compatible chat-completions endpoint, so you can bring your own
+subscription (SubQ, OpenRouter, Together, Groq, OpenAI, a gateway…) or a model on your own
+machine (Ollama, LM Studio, llama.cpp, vLLM):
+
+```
+AIME_LLM_URL      https://your-provider.example/v1/chat/completions
+AIME_LLM_API_KEY  your key (wrangler secret put AIME_LLM_API_KEY)
+AIME_LLM_MODEL    the model name exactly as the provider lists it
+```
+
+`.dev.vars` for local runs, `wrangler secret put` plus `[vars]` for the deployed worker.
+With no URL set, AIME uses Cloudflare Workers AI. A `localhost` model only works when the
+worker runs on the same machine; the Mail Admin page's Help section has the details.
+
+## AIME's voice
+
+Chat speech uses the browser's own voices: the Voice button in AIME Chat reads her
+replies aloud, and the speaker beside any message reads that message. For a voiceover,
+`POST /api/voice/speak` with `{ "text": "…" }` returns an MP3 from ElevenLabs when
+`ELEVENLABS_API_KEY` is set (optionally `AIME_VOICE_ID`); without a key it answers
+`no-key` rather than pretending. `GET /api/voice` reports whether a voice is configured.
 
 ## The API
 
 Owner routes (dashboard password): `/api/stats`, `/api/threads`, `/api/thread/:id`,
 `/api/events`, `/api/allow`, `/api/members`, `/api/members/status`,
 `/api/members/one`, `/api/memory` (GET, POST, DELETE), `/api/memory/prune`,
-`/api/connectors/obsidian` (POST `{addr, files:[{path, content}]}`), `/api/keys`.
+`/api/connectors/obsidian` (POST `{addr, files:[{path, content}]}`), `/api/keys`,
+`/api/voice` (GET), `/api/voice/speak` (POST `{text}`).
 Agent routes (the agent's own key): `/api/mail/*`, `/api/chat/*`.
 
 ## Tests

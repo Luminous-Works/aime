@@ -15,6 +15,7 @@ import { localPart, receive, serveMail, serveKeys, verifyAgentKey, putMail, isAg
 import { classifySender, getMember, recordJoin, markJoinReplied, joinReplyAllowed, joinReplyText, isServiceAddress, memberUsageAllowed, countPending } from "./members.js";
 import { parseFacts, rememberFacts, listFacts, renderFacts, EXTRACT_PROMPT } from "./memory.js";
 import { servePeople } from "./people.js";
+import { serveVoice } from "./voice.js";
 
 const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_BODY = 6000;
@@ -315,6 +316,7 @@ export default {
       if (who.role !== "owner") return new Response("forbidden", { status: 403 });
       if (url.pathname.startsWith("/api/keys")) return serveKeys(request, env, url);
       if (url.pathname.startsWith("/api/members") || url.pathname.startsWith("/api/memory") || url.pathname.startsWith("/api/connectors")) return servePeople(request, env, url);
+      if (url.pathname.startsWith("/api/voice")) return serveVoice(request, env, url);
       return serveApi(request, env, url);
     }
     return (
