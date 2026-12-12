@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <radialGradient id="glow2" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#0b2a1c"/>
+      <stop offset="100%" stop-color="#020609"/>
+    </radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#glow2)"/>
+  <g font-family="Rajdhani, Arial Narrow, sans-serif" text-anchor="middle">
+    <text x="960" y="440" font-size="64" font-weight="700" letter-spacing="6" fill="#2ECC71">AIME</text>
+    <text x="960" y="520" font-size="40" fill="#e6eef7" font-family="Georgia, serif" font-style="italic">Your time back, one letter at a time.</text>
+    <text x="960" y="620" font-size="30" fill="#e8b84b">github.com/Luminous-Works/aime</text>
+    <text x="960" y="690" font-size="24" letter-spacing="3" fill="#8fa8ba">BUILT WITH SUBQ SAVANT</text>
+  </g>
+</svg>
