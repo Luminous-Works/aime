@@ -100,3 +100,17 @@ test("sendFromAccount uses the account's send tool and refuses crew mailboxes", 
   const crew = await sendFromAccount(db, { name: "claude", kind: "crew", enabled: true }, async () => ({ ok: true }), {});
   assert.equal(crew.ok, false);
 });
+
+test("parseMessages unwraps the {success, count, messages} envelope Gmail sends", () => {
+  const r = {
+    content: [
+      {
+        type: "text",
+        text: JSON.stringify({ success: true, count: 2, messages: [{ id: "1", subject: "a" }, { id: "2", subject: "b" }] }),
+      },
+    ],
+  };
+  const out = parseMessages(r);
+  assert.equal(out.length, 2);
+  assert.equal(out[1].subject, "b");
+});

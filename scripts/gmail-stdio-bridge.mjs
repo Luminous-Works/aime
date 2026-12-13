@@ -1,0 +1,118 @@
+// Gmail MCP over HTTP: a bridge from a stdio MCP server to a streaming endpoint.
+//
+// The Gmail MCP server only speaks stdio, and it must run in a container on the
+// host network to reach Gmail (Google refuses IMAP logins from Docker's virtual
+// networks: "Invalid credentials", while the same app password succeeds from
+// the host). AIME speaks streamable HTTP, so this bridge is the middle:
+//
+//   AIME (streaming HTTP) -> this bridge -> docker exec aime-gmail-host -> Gmail
+//
+// Run:  node scripts/gmail-stdio-bridge.mjs [--port 8831] [--container aime-gmail-host]
+// Then register the server in AIME as http://127.0.0.1:8831/mcp (no auth header).
+//
+// One container process per session, kept while the session lives: MCP sessions
+// are stateful, and Gmail's account state has to survive between calls.
+
+import http from "node:http";
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+
+const arg = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
+};
+const PORT = Number(arg("port", "8831"));
+const CONTAINER = arg("container", "aime-gmail-host");
+
+// session id -> { child, pending: Map<id, {res, buffer}> }
+const sessions = new Map();
+
+function startContainerSession() {
+  const child = spawn("docker", ["exec", "-i", CONTAINER, "node", "dist/index.js"], {
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  const session = { child, pending: new Map(), buffer: "" };
+  child.stdout.on("data", (chunk) => {
+    session.buffer += chunk.toString();
+    // MCP stdio frames are one JSON object per line.
+    let nl;
+    while ((nl = session.buffer.indexOf("\n")) >= 0) {
+      const line = session.buffer.slice(0, nl).trim();
+      session.buffer = session.buffer.slice(nl + 1);
+      if (!line) continue;
+      let msg;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (msg.id !== undefined && session.pending.has(msg.id)) {
+        const { res } = session.pending.get(msg.id);
+        session.pending.delete(msg.id);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(msg));
+      }
+    }
+  });
+  child.stderr.on("data", (d) => process.stderr.write(`[gmail] ${d}`));
+  child.on("exit", () => {
+    for (const { res } of session.pending.values()) {
+      try {
+        res.writeHead(502, { "content-type": "application/json" });
+        res.end(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "the Gmail server stopped" }, id: null }));
+      } catch {}
+    }
+    session.pending.clear();
+    for (const [id, s] of sessions) if (s === session) sessions.delete(id);
+  });
+  return session;
+}
+
+const server = http.createServer(async (req, res) => {
+  if (req.method !== "POST" || !req.url.startsWith("/mcp")) {
+    res.writeHead(404).end();
+    return;
+  }
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  let msg;
+  try {
+    msg = JSON.parse(body);
+  } catch {
+    res.writeHead(400, { "content-type": "application/json" });
+    res.end(JSON.stringify({ jsonrpc: "2.0", error: { code: -32700, message: "bad json" }, id: null }));
+    return;
+  }
+  const sid = req.headers["mcp-session-id"] || "";
+  let session = sid ? sessions.get(sid) : null;
+  const init = msg && msg.method === "initialize";
+  if (!session) {
+    session = startContainerSession();
+    const id = randomUUID();
+    sessions.set(id, session);
+    res.setHeader("mcp-session-id", id);
+  }
+  if (init) res.setHeader("mcp-session-id", [...sessions.entries()].find(([, s]) => s === session)[0]);
+  // A notification has no id and gets no body, per the MCP spec.
+  if (msg.id === undefined) {
+    session.child.stdin.write(JSON.stringify(msg) + "\n");
+    res.writeHead(202).end();
+    return;
+  }
+  session.pending.set(msg.id, { res });
+  session.child.stdin.write(JSON.stringify(msg) + "\n");
+});
+
+server.listen(PORT, "127.0.0.1", () => {
+  console.log(`Gmail MCP bridge on http://127.0.0.1:${PORT}/mcp (container: ${CONTAINER})`);
+});
+
+process.on("SIGINT", () => {
+  for (const [, s] of sessions) s.child.kill();
+  process.exit(0);
+});
+process.on("SIGTERM", () => {
+  for (const [, s] of sessions) s.child.kill();
+  process.exit(0);
+});

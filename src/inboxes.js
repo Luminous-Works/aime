@@ -12,9 +12,18 @@ const CREW_KINDS = "crew";
 export async function ensureInboxes(db, agents = []) {
   await db
     .prepare(
-      "CREATE TABLE IF NOT EXISTS inbox_accounts (name TEXT PRIMARY KEY, address TEXT NOT NULL, kind TEXT NOT NULL, server TEXT, list_tool TEXT, read_tool TEXT, send_tool TEXT, enabled INTEGER NOT NULL DEFAULT 1, added_at TEXT NOT NULL)"
+      "CREATE TABLE IF NOT EXISTS inbox_accounts (name TEXT PRIMARY KEY, address TEXT NOT NULL, kind TEXT NOT NULL, server TEXT, list_tool TEXT, read_tool TEXT, send_tool TEXT, enabled INTEGER NOT NULL DEFAULT 1, label TEXT NOT NULL DEFAULT '', added_at TEXT NOT NULL)"
     )
     .run();
+  // The colour of an inbox arrived after the table did; older databases get it now.
+  const cols = await db.prepare("PRAGMA table_info(inbox_accounts)").all();
+  if (!((cols && cols.results) || []).some((c) => c.name === "label")) {
+    try {
+      await db.prepare("ALTER TABLE inbox_accounts ADD COLUMN label TEXT NOT NULL DEFAULT ''").run();
+    } catch (e) {
+      // Another request added it first: fine.
+    }
+  }
   // The crew's mailboxes are always present: one account per agent.
   for (const a of agents) {
     await db
@@ -34,18 +43,19 @@ function rowToAccount(r) {
     read_tool: r.read_tool || "",
     send_tool: r.send_tool || "",
     enabled: !!r.enabled,
+    label: r.label || "",
   };
 }
 
 export async function listAccounts(db, agents = []) {
   await ensureInboxes(db, agents);
-  const { results } = await db.prepare("SELECT name, address, kind, server, list_tool, read_tool, send_tool, enabled FROM inbox_accounts ORDER BY kind, name").all();
+  const { results } = await db.prepare("SELECT name, address, kind, server, list_tool, read_tool, send_tool, enabled, label FROM inbox_accounts ORDER BY kind, name").all();
   return (results || []).map(rowToAccount);
 }
 
 export async function getAccount(db, name, agents = []) {
   await ensureInboxes(db, agents);
-  const row = await db.prepare("SELECT name, address, kind, server, list_tool, read_tool, send_tool, enabled FROM inbox_accounts WHERE name = ?").bind(String(name)).first();
+  const row = await db.prepare("SELECT name, address, kind, server, list_tool, read_tool, send_tool, enabled, label FROM inbox_accounts WHERE name = ?").bind(String(name)).first();
   return row ? rowToAccount(row) : null;
 }
 
@@ -58,9 +68,9 @@ export async function saveAccount(db, account, agents = []) {
   const kind = String(account.kind || (agents.includes(name) ? CREW_KINDS : "mcp"));
   await db
     .prepare(
-      "INSERT INTO inbox_accounts (name, address, kind, server, list_tool, read_tool, send_tool, enabled, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET address = excluded.address, kind = excluded.kind, server = excluded.server, list_tool = excluded.list_tool, read_tool = excluded.read_tool, send_tool = excluded.send_tool, enabled = excluded.enabled"
+      "INSERT INTO inbox_accounts (name, address, kind, server, list_tool, read_tool, send_tool, enabled, label, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET address = excluded.address, kind = excluded.kind, server = excluded.server, list_tool = excluded.list_tool, read_tool = excluded.read_tool, send_tool = excluded.send_tool, enabled = excluded.enabled, label = excluded.label"
     )
-    .bind(name, String(account.address), kind, String(account.server || ""), String(account.list_tool || ""), String(account.read_tool || ""), String(account.send_tool || ""), account.enabled === false ? 0 : 1, new Date().toISOString())
+    .bind(name, String(account.address), kind, String(account.server || ""), String(account.list_tool || ""), String(account.read_tool || ""), String(account.send_tool || ""), account.enabled === false ? 0 : 1, String(account.label || ""), new Date().toISOString())
     .run();
   return { ok: true, account: await getAccount(db, name, agents) };
 }
@@ -86,6 +96,7 @@ export function parseMessages(result) {
       v = null;
     }
     if (v && Array.isArray(v)) v.forEach((m) => out.push(m));
+    else if (v && Array.isArray(v.messages)) v.messages.forEach((m) => out.push(m));
     else if (v && typeof v === "object") out.push(v);
     else out.push({ text: b.text });
   }

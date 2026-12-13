@@ -1,0 +1,206 @@
+// AIME - the desk: the AIME Desktop's own front page (Inbox, Triage, Daily Brief)
+// and the little paper things around it - colour labels and an address book.
+//
+// Inbox is every mailbox AIME can see (the crew's D1 mailboxes and the synced
+// accounts reached through their MCP server, see inboxes.js). Triage ranks what
+// is in it. The Daily Brief is one screen of what needs Tony today.
+//
+// Everything is in D1: desk_labels, address_book, and a `label` column on
+// inbox_accounts (the colour of each inbox).
+
+import { listAccounts, loadInbox } from "./inboxes.js";
+import { roster } from "./settings.js";
+
+const LABEL_COLORS = ["green", "gold", "violet", "blue", "red", "teal"];
+
+export async function ensureDesk(db) {
+  await db
+    .prepare(
+      "CREATE TABLE IF NOT EXISTS address_book (addr TEXT PRIMARY KEY, name TEXT, org TEXT, notes TEXT, pinned INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+    )
+    .run();
+  await db
+    .prepare(
+      "CREATE TABLE IF NOT EXISTS desk_labels (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, color TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'topic', created_at TEXT NOT NULL)"
+    )
+    .run();
+  // The colour of an inbox lives on its account row. Older databases do not
+  // have the column yet; add it once.
+  const cols = await db.prepare("PRAGMA table_info(inbox_accounts)").all();
+  const has = ((cols && cols.results) || []).some((c) => c.name === "label");
+  if (!has) {
+    try {
+      await db.prepare("ALTER TABLE inbox_accounts ADD COLUMN label TEXT NOT NULL DEFAULT ''").run();
+    } catch (e) {
+      // Already added by another request: fine.
+    }
+  }
+}
+
+// ---------- the rank of one message ----------
+
+const IMPORTANT = /(urgent|asap|action required|invoice|payment|due|deadline|security|alert|verify|confirm|suspended|warning|final notice|failed|overdue|expir)/i;
+const PLEASANT = /(welcome|congrat|thanks|thank you|fyi|newsletter|digest|invitation|accepted|unsubscribe)/i;
+
+// How much a message wants Tony: a score and the words for it.
+// - mail from someone in the address book (or pinned there) is the most wanted,
+// - a reply in a thread he is on more than a cold one,
+// - urgent words add, newsletters take away,
+// - mail in the last day counts more than a month-old one.
+export function rankMessage(m, { known = false, pinned = false, now = Date.now() } = {}) {
+  const text = `${m.subject || ""} ${m.preview || m.snippet || m.body || ""}`;
+  let score = 0;
+  if (pinned) score += 40;
+  else if (known) score += 25;
+  if (IMPORTANT.test(text)) score += 20;
+  if (PLEASANT.test(text)) score -= 10;
+  if (m.unread) score += 10;
+  if (/^(re|fwd|fw):/i.test(String(m.subject || ""))) score += 8;
+  const at = Date.parse(m.at || m.date || m.created_at || "");
+  if (at) {
+    const hours = (now - at) / 3600000;
+    if (hours < 24) score += 15;
+    else if (hours < 24 * 7) score += 8;
+    else if (hours < 24 * 30) score += 3;
+  }
+  const rank = score >= 40 ? "urgent" : score >= 20 ? "important" : score >= 5 ? "normal" : score <= -5 ? "later" : "normal";
+  return { score, rank };
+}
+
+// ---------- gathering mail ----------
+
+// One account's messages through loadInbox's `call`, or a reason why not.
+async function accountMessages(db, account, call, limit) {
+  try {
+    const r = await loadInbox(db, account, call, { limit });
+    return r.ok ? { ok: true, messages: r.messages || [] } : { ok: false, error: r.error || "could not load" };
+  } catch (e) {
+    return { ok: false, error: e && e.message ? e.message : "could not load" };
+  }
+}
+
+function peopleIndex(rows) {
+  const map = new Map();
+  (rows || []).forEach((p) => map.set(String(p.addr).toLowerCase(), p));
+  return map;
+}
+
+async function gather(env, call, { limit = 20, accounts = null } = {}) {
+  const agentList = await roster(env.DB, env);
+  const all = await listAccounts(env.DB, agentList);
+  const chosen = accounts ? all.filter((a) => accounts.includes(a.name)) : all;
+  const people = peopleIndex(((await env.DB.prepare("SELECT addr, name, org, pinned FROM address_book").all()).results) || []);
+  const out = [];
+  const errors = [];
+  for (const a of chosen) {
+    const r = await accountMessages(env.DB, a, call, limit);
+    if (!r.ok) {
+      errors.push({ account: a.name, error: r.error });
+      continue;
+    }
+    for (const m of r.messages) {
+      const from = String(m.from || m.peer || "").toLowerCase();
+      const known = people.get(from);
+      const { score, rank } = rankMessage(m, { known: !!known, pinned: !!(known && known.pinned) });
+      out.push({
+        ...m,
+        account: a.name,
+        accountLabel: a.label || "",
+        rank,
+        score,
+        person: known ? { name: known.name, org: known.org } : null,
+      });
+    }
+  }
+  out.sort((x, y) => y.score - x.score);
+  return { messages: out, errors };
+}
+
+// ---------- the daily brief ----------
+
+// Counts and the handful of things that want Tony first. No model call: it has
+// to answer instantly and be true.
+export async function brief(env, call) {
+  const { messages, errors } = await gather(env, call, { limit: 20 });
+  const byRank = { urgent: 0, important: 0, normal: 0, later: 0 };
+  const unreadByAccount = {};
+  for (const m of messages) {
+    byRank[m.rank] = (byRank[m.rank] || 0) + 1;
+    if (m.unread) unreadByAccount[m.account] = (unreadByAccount[m.account] || 0) + 1;
+  }
+  const top = messages.filter((m) => m.rank === "urgent" || m.rank === "important").slice(0, 8);
+  return {
+    ok: true,
+    at: new Date().toISOString(),
+    total: messages.length,
+    unread: messages.filter((m) => m.unread).length,
+    byRank,
+    unreadByAccount,
+    top,
+    errors,
+  };
+}
+
+// ---------- HTTP routes: /api/desk ----------
+
+export async function serveDesk(request, env, url, who, agents = [], call) {
+  const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  const owner = who.role === "owner";
+  const p = url.pathname;
+  await ensureDesk(env.DB);
+
+  if (p === "/api/desk/brief" && request.method === "GET") {
+    if (!owner) return json({ error: "owner only" }, 403);
+    return json(await brief(env, call));
+  }
+  if (p === "/api/desk/triage" && request.method === "GET") {
+    if (!owner) return json({ error: "owner only" }, 403);
+    return json(await gather(env, call, { limit: Number(url.searchParams.get("limit")) || 15 }));
+  }
+
+  // Address book: the people AIME writes to and hears from.
+  if (p === "/api/desk/book" && request.method === "GET") {
+    const { results } = await env.DB.prepare("SELECT addr, name, org, notes, pinned, updated_at FROM address_book ORDER BY pinned DESC, name, addr").all();
+    return json(results || []);
+  }
+  if (p === "/api/desk/book" && request.method === "POST") {
+    const b = await request.json().catch(() => ({}));
+    const addr = String(b.addr || "").trim().toLowerCase();
+    if (!addr) return json({ error: "addr required" }, 400);
+    const now = new Date().toISOString();
+    await env.DB
+      .prepare(
+        "INSERT INTO address_book (addr, name, org, notes, pinned, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(addr) DO UPDATE SET name = excluded.name, org = excluded.org, notes = excluded.notes, pinned = excluded.pinned, updated_at = excluded.updated_at"
+      )
+      .bind(addr, String(b.name || ""), String(b.org || ""), String(b.notes || ""), b.pinned ? 1 : 0, now, now)
+      .run();
+    return json({ ok: true });
+  }
+  if (p.startsWith("/api/desk/book/") && request.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM address_book WHERE addr = ?").bind(decodeURIComponent(p.slice("/api/desk/book/".length))).run();
+    return json({ ok: true });
+  }
+
+  // Labels: name + colour, for mail topics, clients, industries, dates.
+  if (p === "/api/desk/labels" && request.method === "GET") {
+    const { results } = await env.DB.prepare("SELECT id, name, color, kind, created_at FROM desk_labels ORDER BY kind, name").all();
+    return json(results || []);
+  }
+  if (p === "/api/desk/labels" && request.method === "POST") {
+    const b = await request.json().catch(() => ({}));
+    const name = String(b.name || "").trim();
+    if (!name) return json({ error: "name required" }, 400);
+    const color = LABEL_COLORS.includes(String(b.color)) ? String(b.color) : LABEL_COLORS[0];
+    const kind = ["topic", "client", "industry", "date", "rank"].includes(String(b.kind)) ? String(b.kind) : "topic";
+    await env.DB
+      .prepare("INSERT INTO desk_labels (name, color, kind, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET color = excluded.color, kind = excluded.kind")
+      .bind(name, color, kind, new Date().toISOString())
+      .run();
+    return json({ ok: true });
+  }
+  if (p.startsWith("/api/desk/labels/") && request.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM desk_labels WHERE id = ?").bind(Number(decodeURIComponent(p.slice("/api/desk/labels/".length)))).run();
+    return json({ ok: true });
+  }
+  return json({ error: "not found" }, 404);
+}

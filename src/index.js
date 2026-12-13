@@ -17,6 +17,7 @@ import { parseFacts, rememberFacts, listFacts, renderFacts, EXTRACT_PROMPT } fro
 import { servePeople } from "./people.js";
 import { serveMcp, listServers, scopedTools, runTool, resultText } from "./mcp.js";
 import { serveInboxes } from "./inboxes.js";
+import { serveDesk, ensureDesk } from "./desk.js";
 import { serveVoice } from "./voice.js";
 import { roster, modelConfig, serveSettings } from "./settings.js";
 
@@ -362,7 +363,13 @@ export default {
       // Inboxes: an agent sees only its own mailbox; accounts are owner-managed.
       if (url.pathname.startsWith("/api/inboxes")) {
         const me = who.role === "owner" ? "owner" : who.name || "";
+        await ensureDesk(env.DB);
         return serveInboxes(request, env, url, who, agents, (c) => runTool(env.DB, env, { agent: me, server: c.server, tool: c.tool, args: c.args }));
+      }
+      // The desk: Inbox/Triage/Daily Brief over every inbox, colour labels, address book.
+      if (url.pathname.startsWith("/api/desk")) {
+        const me = who.role === "owner" ? "owner" : who.name || "";
+        return serveDesk(request, env, url, who, agents, (c) => runTool(env.DB, env, { agent: me, server: c.server, tool: c.tool, args: c.args }));
       }
       if (who.role !== "owner") return new Response("forbidden", { status: 403 });
       if (url.pathname.startsWith("/api/settings")) return serveSettings(request, env, url);
