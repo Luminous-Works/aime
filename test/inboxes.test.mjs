@@ -70,7 +70,9 @@ test("loadInbox for an MCP account calls its list tool", async () => {
   const r = await loadInbox(db, account, async (c) => (seen.push(c), { ok: true, result: { content: [{ type: "text", text: JSON.stringify({ from: "m@x" }) }] } }), { limit: 10 });
   assert.equal(r.ok, true);
   assert.equal(r.messages.length, 1);
-  assert.deepEqual(seen[0], { server: "docker", tool: "listMessages", args: { limit: 10 } });
+  // The account's email addresses the mailbox, and limit is a number (the
+  // query string delivers a string, which MCP schemas reject).
+  assert.deepEqual(seen[0], { server: "docker", tool: "listMessages", args: { account: "t@x", limit: 10 } });
 });
 
 test("loadInbox reports the tool error", async () => {
@@ -94,7 +96,7 @@ test("sendFromAccount uses the account's send tool and refuses crew mailboxes", 
   const account = { name: "gmail", address: "t@x", kind: "mcp", server: "docker", send_tool: "sendMessage", enabled: true };
   await sendFromAccount(db, account, async (c) => (seen.push(c), { ok: true }), { to: "a@x", subject: "s", body: "b" });
   assert.equal(seen[0].tool, "sendMessage");
-  assert.deepEqual(seen[0].args, { to: "a@x", subject: "s", body: "b" });
+  assert.deepEqual(seen[0].args, { account: "t@x", to: "a@x", subject: "s", body: "b" });
   const crew = await sendFromAccount(db, { name: "claude", kind: "crew", enabled: true }, async () => ({ ok: true }), {});
   assert.equal(crew.ok, false);
 });

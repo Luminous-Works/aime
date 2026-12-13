@@ -104,7 +104,9 @@ export async function loadInbox(db, account, call, { limit = 25 } = {}) {
     return { ok: true, messages: (results || []).map((m) => ({ id: m.id, from: m.direction === "in" ? m.peer : account.address, subject: m.subject, preview: m.body, at: m.created_at, unread: !m.is_read })) };
   }
   if (!account.enabled || !account.server || !account.list_tool) return { ok: false, error: "account is not configured with a server and list tool", messages: [] };
-  const r = await call({ server: account.server, tool: account.list_tool, args: { limit } });
+  // An MCP account is addressed by its email (Gmail's listMessages takes
+  // `account`), and limit must be a number: the query string delivers a string.
+  const r = await call({ server: account.server, tool: account.list_tool, args: { account: account.address, limit: Number(limit) || 25 } });
   if (!r || !r.ok) return { ok: false, error: (r && r.error) || "tool call failed", messages: [] };
   return { ok: true, messages: parseMessages(r.result) };
 }
@@ -112,7 +114,8 @@ export async function loadInbox(db, account, call, { limit = 25 } = {}) {
 export async function sendFromAccount(db, account, call, { to, subject, body }) {
   if (account.kind === CREW_KINDS) return { ok: false, error: "use the crew mail send route for agent mailboxes" };
   if (!account.enabled || !account.server || !account.send_tool) return { ok: false, error: "account has no send tool" };
-  return call({ server: account.server, tool: account.send_tool, args: { to, subject, body } });
+  // Same as loadInbox: the send tool is addressed by the account's email.
+  return call({ server: account.server, tool: account.send_tool, args: { account: account.address, to, subject, body } });
 }
 
 // ---- HTTP routes: /api/inboxes ----
