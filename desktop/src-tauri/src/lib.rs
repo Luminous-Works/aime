@@ -70,6 +70,9 @@ struct AppState {
     /// The pid of the npx process above, whose whole tree (wrangler, workerd)
     /// is killed on stop.
     server_pid: Mutex<Option<u32>>,
+    /// The Gmail side this app started (see start_gmail_side), stopped with it.
+    gateway_pid: Mutex<Option<u32>>,
+    bridge_pid: Mutex<Option<u32>>,
 }
 
 /// "example.com/" -> "http://example.com"; keeps http:// and https:// as typed.
@@ -275,13 +278,201 @@ fn local_target(server: &Server) -> String {
 
 /// The server's log, truncating it: one run's output, not years of it.
 fn log_file(app: &AppHandle) -> std::process::Stdio {
+    log_file_named(app, "server.log")
+}
+
+/// A log file beside settings.json, truncating it. One per process, so the
+/// AIME server and the Gmail bridge never write over each other.
+fn log_file_named(app: &AppHandle, name: &str) -> std::process::Stdio {
     let path = settings_path(app)
-        .map(|p| p.with_file_name("server.log"))
-        .unwrap_or_else(|_| PathBuf::from("aime-server.log"));
+        .map(|p| p.with_file_name(name))
+        .unwrap_or_else(|_| PathBuf::from(name));
     match fs::File::create(path) {
         Ok(f) => std::process::Stdio::from(f),
         Err(_) => std::process::Stdio::null(),
     }
+}
+
+// ---------- the Gmail side: the MCP gateway, the Gmail server, its bridge ----------
+//
+// AIME reaches Gmail through three processes, and a desktop app should bring
+// them up with itself rather than have them started by hand:
+//   docker mcp gateway  on 7927 (Docker's MCP toolkit, every MCP server)
+//   aime-gmail-host     the Gmail MCP server, in a container on the host network
+//                       (Google refuses its IMAP login from Docker's network)
+//   the bridge          scripts/gmail-stdio-bridge.mjs on 7926, stdio -> HTTP,
+//                       because AIME speaks HTTP and the Gmail server does not
+//
+// Ports: Windows here reserves 8770-8869, so the gateway's 8822 and the old
+// 8831 cannot be bound; 7927 and 7926 sit next to AIME's own 7928.
+const GATEWAY_PORT: u16 = 7927;
+const GMAIL_BRIDGE_PORT: u16 = 7926;
+const GMAIL_CONTAINER: &str = "aime-gmail-host";
+const GMAIL_IMAGE: &str = "yashtekwani/gmail-mcp@sha256:9d806c6ba3752bd83a94782cc65d79929e05b3d4d805a01320d86004e39daf13";
+const GATEWAY_SERVERS: &str = "arxiv-mcp-server,atlassian,brave,dockerhub,gmail-mcp,grafana,mcp-reddit,obsidian,wikipedia-mcp,youtube_transcript";
+
+fn port_listening(port: u16) -> bool {
+    port_open("127.0.0.1", port)
+}
+
+/// Where AIME's source is; the bridge script lives in its scripts folder.
+fn aime_project_dir() -> Option<PathBuf> {
+    server_dir()
+}
+
+/// The gateway token AIME itself uses for the `docker` MCP server, read from
+/// the project's .dev.vars (MCP_AUTH_DOCKER). No token, no gateway.
+fn gateway_token(project: &Path) -> Option<String> {
+    let text = fs::read_to_string(project.join(".dev.vars")).ok()?;
+    for line in text.lines() {
+        if let Some(v) = line.strip_prefix("MCP_AUTH_DOCKER=") {
+            let v = v.trim();
+            if !v.is_empty() {
+                return Some(v.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn hidden(cmd: &mut Command) {
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+}
+
+/// Start the Gmail side. Each piece is skipped when its port already answers
+/// (something else is running it) or when it cannot be started, which is
+/// reported in the returned list rather than failing AIME itself.
+fn start_gmail_side(app: &AppHandle) -> Vec<String> {
+    let mut notes = Vec::new();
+    let project = match aime_project_dir() {
+        Some(p) => p,
+        None => {
+            notes.push("Gmail side not started: AIME's source folder was not found.".into());
+            return notes;
+        }
+    };
+    let state = app.state::<AppState>();
+
+    // 1. The Docker MCP gateway.
+    if port_listening(GATEWAY_PORT) {
+        notes.push(format!("MCP gateway: already running on {GATEWAY_PORT}."));
+    } else if let Some(token) = gateway_token(&project) {
+        let mut cmd = Command::new("docker");
+        cmd.args(["mcp", "gateway", "run", "--servers", GATEWAY_SERVERS, "--transport", "streaming", "--host", "127.0.0.1", "--port", &GATEWAY_PORT.to_string(), "--secrets"])
+            .arg(r"C:\Users\Tyrone Cunningham\.docker\mcp\aime.env")
+            .env("MCP_GATEWAY_AUTH_TOKEN", token);
+        hidden(&mut cmd);
+        match cmd.spawn() {
+            Ok(c) => {
+                notes.push(format!("MCP gateway: starting on {GATEWAY_PORT}."));
+                if let Ok(mut pid) = state.gateway_pid.lock() {
+                    *pid = Some(c.id());
+                }
+            }
+            Err(e) => notes.push(format!("MCP gateway could not start: {e}")),
+        }
+    } else {
+        notes.push("MCP gateway not started: no MCP_AUTH_DOCKER token in .dev.vars.".into());
+    }
+
+    // 2. The Gmail server container on the host network.
+    let container_running = Command::new("docker")
+        .args(["inspect", "-f", "{{.State.Running}}", GMAIL_CONTAINER])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "true")
+        .unwrap_or(false);
+    if container_running {
+        notes.push("Gmail server: container already running.".into());
+    } else {
+        let env_file = r"C:\Users\Tyrone Cunningham\.docker\mcp\aime.env";
+        let addr = fs::read_to_string(env_file)
+            .ok()
+            .and_then(|t| t.lines().find_map(|l| l.strip_prefix("EMAIL_ADDRESS=").map(|v| v.trim().to_string())))
+            .unwrap_or_default();
+        let run = |cmd: &mut Command| -> Result<bool, String> {
+            hidden(cmd);
+            cmd.status().map(|s| s.success()).map_err(|e| e.to_string())
+        };
+        // An old container of the same name (stopped by the last quit, or left
+        // behind) has to go before a new one can take the name.
+        let mut remove = Command::new("docker");
+        remove.args(["rm", "-f", GMAIL_CONTAINER]);
+        let _ = run(&mut remove);
+        // --env-file and -e are options of `docker run` and must come before
+        // the image; after it they would be arguments to the entrypoint.
+        let mut cmd = Command::new("docker");
+        cmd.args(["run", "-d", "--name", GMAIL_CONTAINER, "--network", "host"])
+            .args(["--env-file"])
+            .arg(env_file)
+            .args(["-e", &format!("EMAIL_ADDRESS={addr}")])
+            .args(["--entrypoint", "sh"])
+            .arg(GMAIL_IMAGE)
+            .arg("-c")
+            .arg("while true; do node dist/index.js; sleep 2; done");
+        match run(&mut cmd) {
+            Ok(true) => notes.push("Gmail server: container started.".into()),
+            Ok(false) => notes.push("Gmail server: docker run failed.".into()),
+            Err(e) => notes.push(format!("Gmail server could not start: {e}")),
+        }
+    }
+
+    // 3. The bridge from stdio to HTTP.
+    if port_listening(GMAIL_BRIDGE_PORT) {
+        notes.push(format!("Gmail bridge: already running on {GMAIL_BRIDGE_PORT}."));
+    } else {
+        let script = project.join("scripts").join("gmail-stdio-bridge.mjs");
+        let node = node_exe();
+        let mut cmd = Command::new(node);
+        cmd.arg(&script)
+            .args(["--port", &GMAIL_BRIDGE_PORT.to_string(), "--container", GMAIL_CONTAINER])
+            .current_dir(&project)
+            .stdin(std::process::Stdio::null())
+            .stdout(log_file_named(app, "gmail-bridge.log"))
+            .stderr(log_file_named(app, "gmail-bridge.log"));
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        match cmd.spawn() {
+            Ok(c) => {
+                notes.push(format!("Gmail bridge: starting on {GMAIL_BRIDGE_PORT}."));
+                if let Ok(mut pid) = state.bridge_pid.lock() {
+                    *pid = Some(c.id());
+                }
+            }
+            Err(e) => notes.push(format!("Gmail bridge could not start: {e}")),
+        }
+    }
+    notes
+}
+
+/// Stop the Gmail side this app started. The container is stopped too: it is
+/// this app's server, and leaving it running would hold the mail open after
+/// the app is gone. The gateway's own child containers end with it.
+fn stop_gmail_side(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let bridge = state.bridge_pid.lock().ok().and_then(|mut p| p.take());
+    let gateway = state.gateway_pid.lock().ok().and_then(|mut p| p.take());
+    if let Some(pid) = bridge {
+        kill_tree(pid);
+    }
+    if let Some(pid) = gateway {
+        kill_tree(pid);
+    }
+    let mut cmd = Command::new("docker");
+    cmd.args(["stop", GMAIL_CONTAINER]);
+    hidden(&mut cmd);
+    let _ = cmd.status();
 }
 
 /// Start AIME on this machine. Nothing happens when the app already runs it,
@@ -425,6 +616,20 @@ fn wrangler_command(dir: &Path) -> Command {
         }
     }
     Command::new("npx")
+}
+
+/// node.exe, for the bridge: from PATH, else the standard install. The app may
+/// be started with no PATH at all (Explorer, the Run key), so it is resolved
+/// the same way wrangler is.
+fn node_exe() -> PathBuf {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(path) = std::env::var_os("PATH") {
+        for d in std::env::split_paths(&path) {
+            candidates.push(d.join("node.exe"));
+        }
+    }
+    candidates.push(PathBuf::from(r"C:\Program Files\nodejs\node.exe"));
+    candidates.into_iter().find(|c| c.is_file()).unwrap_or_else(|| PathBuf::from("node"))
 }
 
 /// Kill a process and everything it started. npx runs wrangler, which runs
@@ -943,6 +1148,8 @@ pub fn run() {
                 unread: AtomicU64::new(0),
                 child: Mutex::new(None),
                 server_pid: Mutex::new(None),
+                gateway_pid: Mutex::new(None),
+                bridge_pid: Mutex::new(None),
             });
             // The app's own little server for ../src (the setup page and the
             // "AIME is starting" page), on a free port: it is registered here so
@@ -977,6 +1184,11 @@ pub fn run() {
                     Ok(started) if !started => watch_start(handle.clone(), target),
                     Ok(_) => emit_status(&handle, ServerStatus { running: true, state: "up".into() }),
                     Err(e) => emit_status(&handle, ServerStatus { running: false, state: e }),
+                }
+                // Gmail's side (gateway, Gmail server, bridge) comes up with the
+                // app too, so a reboot leaves nothing to start by hand.
+                for note in start_gmail_side(&handle) {
+                    eprintln!("aime-desktop: {note}");
                 }
             } else if std::env::var_os("AIME_SERVER_FOREGROUND").is_some() {
                 // Set by run_server(): say why no server is started, in the log.
@@ -1020,6 +1232,7 @@ pub fn run() {
                 // The window is gone: the server this app started goes with it,
                 // so nothing is left holding the port (and the database) behind.
                 stop_server(app);
+                stop_gmail_side(app);
             }
         });
 }

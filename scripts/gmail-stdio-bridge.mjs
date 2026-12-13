@@ -86,14 +86,17 @@ const server = http.createServer(async (req, res) => {
   }
   const sid = req.headers["mcp-session-id"] || "";
   let session = sid ? sessions.get(sid) : null;
+  // An initialize always begins a fresh session: reusing the old container for
+  // it would leave its process talking an earlier session's protocol state.
   const init = msg && msg.method === "initialize";
-  if (!session) {
+  let id = sid;
+  if (!session || init) {
     session = startContainerSession();
-    const id = randomUUID();
+    id = randomUUID();
     sessions.set(id, session);
-    res.setHeader("mcp-session-id", id);
   }
-  if (init) res.setHeader("mcp-session-id", [...sessions.entries()].find(([, s]) => s === session)[0]);
+  // Every answer names its session, so the caller can keep using it.
+  res.setHeader("mcp-session-id", id);
   // A notification has no id and gets no body, per the MCP spec.
   if (msg.id === undefined) {
     session.child.stdin.write(JSON.stringify(msg) + "\n");
@@ -102,6 +105,16 @@ const server = http.createServer(async (req, res) => {
   }
   session.pending.set(msg.id, { res });
   session.child.stdin.write(JSON.stringify(msg) + "\n");
+  // The container answers in order; a request that never gets one must not
+  // hold the connection open forever.
+  setTimeout(() => {
+    if (!session.pending.has(msg.id)) return;
+    session.pending.delete(msg.id);
+    try {
+      res.writeHead(504, { "content-type": "application/json" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "the Gmail server did not answer" }, id: msg.id }));
+    } catch {}
+  }, 30000);
 });
 
 server.listen(PORT, "127.0.0.1", () => {
