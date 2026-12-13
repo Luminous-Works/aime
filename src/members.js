@@ -5,6 +5,8 @@
 import { canonicalAddress } from "./core.js";
 
 export const MEMBER_STATUS = ["pending", "approved", "blocked"];
+// The decision behind an approval, for the audit log and the undo button.
+export const MEMBER_DECISION = ["approved", "blocked"];
 export const JOIN_REPLY_MS = 24 * 3600 * 1000; // one acknowledgement per address per day
 export const MEMBER_PER_DAY = 30; // replies a member may receive per day
 export const MAX_PENDING = 200; // join requests kept at once
@@ -87,14 +89,23 @@ export async function markJoinReplied(db, addr) {
   await ensureMembers(db);
   await db.prepare("UPDATE members SET last_join_reply = ? WHERE addr = ?").bind(new Date().toISOString(), canonicalAddress(addr)).run();
 }
+// Change a person's status and say what it was before, so an approval or a block
+// can be undone exactly: the screen puts back the old status, not a guess.
 export async function setMemberStatus(db, addr, status) {
   await ensureMembers(db);
   if (!MEMBER_STATUS.includes(status)) return { ok: false, reason: "bad-status" };
   const a = canonicalAddress(addr);
   if (!a) return { ok: false, reason: "bad-address" };
+  const before = await getMember(db, a);
+  if (!before) return { ok: false, reason: "not-found", addr: a };
   await db.prepare("UPDATE members SET status = ?, approved_at = ? WHERE addr = ?")
     .bind(status, status === "approved" ? new Date().toISOString() : null, a).run();
-  return { ok: true, member: await getMember(db, a) };
+  return { ok: true, previous: before.status, member: await getMember(db, a) };
+}
+// The people waiting on Tony's word, oldest request first, plus how many there are.
+export async function approvalQueue(db) {
+  const all = await listMembers(db, "pending");
+  return { count: all.length, people: all.slice().reverse() };
 }
 export async function listMembers(db, status = null) {
   await ensureMembers(db);

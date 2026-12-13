@@ -1,6 +1,7 @@
 // AIME - the owner's API for People (members) and Memory (facts). Served only to the
 // dashboard password holder; agents and members never reach these routes.
-import { listMembers, setMemberStatus, getMember, MEMBER_STATUS } from "./members.js";
+import { listMembers, setMemberStatus, getMember, MEMBER_STATUS, approvalQueue } from "./members.js";
+import { logEvent } from "./db.js";
 import { listFacts, rememberFacts, forgetFact, forgetAll, pruneFacts, factTier, MAX_FACTS_PER_PERSON } from "./memory.js";
 import { vaultToFacts } from "./connectors.js";
 
@@ -15,9 +16,21 @@ export async function servePeople(request, env, url) {
     if (status && !MEMBER_STATUS.includes(status)) return json({ error: "bad status" }, 400);
     return json(await listMembers(env.DB, status));
   }
+  if (p === "/api/members/queue" && request.method === "GET") {
+    return json(await approvalQueue(env.DB));
+  }
   if (p === "/api/members/status" && request.method === "POST") {
     const b = await body();
-    return json(await setMemberStatus(env.DB, b.addr, b.status));
+    const r = await setMemberStatus(env.DB, b.addr, b.status);
+    // Every approval or block is a decision about a person: leave it in the event log.
+    // Undo puts the old status back but stays in the log as its own line.
+    if (r.ok && r.previous !== b.status) {
+      const undo = b.status === "pending" && r.previous !== "pending";
+      try {
+        await logEvent(env.DB, { kind: undo ? "undo" : b.status === "approved" ? "approved" : b.status === "blocked" ? "blocked" : "member", sender: b.addr, reason: (r.previous || "new") + " → " + b.status });
+      } catch (e) {}
+    }
+    return json(r);
   }
   if (p === "/api/members/one" && request.method === "GET") {
     return json((await getMember(env.DB, url.searchParams.get("addr") || "")) || null);
