@@ -88,6 +88,8 @@
   <div class="prefs">
     <label class="check"><input type="checkbox" id="launch"> Launch on startup</label>
     <label class="check"><input type="checkbox" id="tray"> Minimize to tray when closing the window</label>
+    <label class="check"><input type="checkbox" id="local"> Run AIME on this computer (starts and stops with the app)</label>
+    <div class="ver" id="serverstatus"></div>
     <div class="row2">
       <button id="updates">Check for updates</button>
       <span id="updatestatus">You are on AIME Desktop 0.1.0.</span>
@@ -113,17 +115,32 @@
       const p = await invoke('get_prefs');
       $('launch').checked = !!p.launch_at_startup;
       $('tray').checked = !!p.minimize_to_tray;
+      $('local').checked = !!p.server_local;
     } catch (e) { /* prefs are optional; the window still works */ }
+    try {
+      const st = await invoke('server_status');
+      $('serverstatus').textContent = 'AIME server: ' + st.state;
+    } catch (e) { /* older shell without the server: nothing to show */ }
   }
 
   // Preferences save as each box is toggled.
   const savePrefs = async () => {
     try {
-      await invoke('save_prefs', { prefs: { launch_at_startup: $('launch').checked, minimize_to_tray: $('tray').checked } });
+      const p = await invoke('save_prefs', { prefs: { launch_at_startup: $('launch').checked, minimize_to_tray: $('tray').checked, server_local: $('local').checked } });
+      if (p && p.server_local) $('url').value = $('url').value || 'http://127.0.0.1:7928';
     } catch (e) { setStatus(String(e), 'bad'); }
   };
   $('launch').onchange = savePrefs;
   $('tray').onchange = savePrefs;
+  $('local').onchange = savePrefs;
+
+  // The shell reports the local server as it starts, stops or fails.
+  if (T && T.event) {
+    T.event.listen('server-status', (e) => {
+      const st = e.payload || {};
+      $('serverstatus').textContent = 'AIME server: ' + (st.state || (st.running ? 'running' : 'stopped'));
+    });
+  }
 
   // No release feed is configured yet, so this only reports the current version.
   $('updates').onclick = () => {

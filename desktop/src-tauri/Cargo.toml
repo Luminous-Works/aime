@@ -19,5 +19,9 @@ tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The dashboard is loaded from the server, but a server that is down (or slow
+# to start) answers nothing: this page says "AIME is starting" instead of the
+# browser's error, and retries until the server is up.
+tauri-plugin-localhost = "2"
 base64 = "0.22"
 reqwest = { version = "0.12", features = ["json", "rustls-tls"] }

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIME</title>
+<style>
+  /* Same palette as the setup page: this is AIME's window, not a browser error. */
+  :root { --bg:#020609; --bg1:#060d14; --bg2:#0b1825; --line:#16283a; --green:#2ECC71; --ink:#cfe3d8; --dim:#7d95a6; --bad:#e05555;
+          --mono:"Cascadia Mono","JetBrains Mono",Consolas,monospace; --head:"Rajdhani","Segoe UI",sans-serif; --body:"Segoe UI",system-ui,sans-serif; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; background:var(--bg); color:var(--ink); font-family:var(--body); display:grid; place-items:center; }
+  main { width:min(560px, 90vw); display:grid; gap:14px; padding:24px; border:1px solid var(--line); background:var(--bg1); }
+  h1 { font-family:var(--head); font-size:20px; margin:0; letter-spacing:.06em; }
+  h1 b { color:var(--green); }
+  p { margin:0; color:var(--dim); font-size:13px; line-height:1.5; }
+  code { font-family:var(--mono); color:var(--ink); }
+  #spin { width:28px; height:28px; border:2px solid var(--line); border-top-color:var(--green); border-radius:50%; animation:turn 1s linear infinite; }
+  @keyframes turn { to { transform:rotate(360deg); } }
+  #detail { font-family:var(--mono); font-size:12px; color:var(--bad); min-height:1.4em; white-space:pre-wrap; }
+  .row { display:flex; gap:10px; align-items:center; }
+  a { color:var(--green); }
+</style>
+</head>
+<body>
+<main>
+  <div class="row"><div id="spin" aria-hidden="true"></div><h1><b>AIME</b> is starting</h1></div>
+  <p>The AIME server is warming up. This page checks until it answers, then opens it.</p>
+  <p>Target: <code id="target"></code></p>
+  <p id="detail"></p>
+  <p>If it does not come up, the reason is in <code>server.log</code> beside <code>settings.json</code> in AIME Desktop's settings folder.</p>
+  <p><a id="manual" href="#">Open it myself</a> · <a href="index.html">Back to settings</a></p>
+</main>
+<script>
+  const params = new URLSearchParams(location.search);
+  const target = params.get('target') || 'http://127.0.0.1:7928';
+  const problem = params.get('problem') || '';
+  document.getElementById('target').textContent = target;
+  document.getElementById('manual').href = target;
+  if (problem) document.getElementById('detail').textContent = problem;
+  let tries = 0;
+  async function poll() {
+    tries += 1;
+    try {
+      // no-cors: any answer means something is listening; the page itself then loads.
+      await fetch(target + '/health', { mode: 'no-cors', cache: 'no-store' });
+      location.replace(target);
+      return;
+    } catch (e) {
+      if (tries > 1) document.getElementById('detail').textContent = 'Not answering yet (' + tries + ' checks)…';
+    }
+    setTimeout(poll, 1000);
+  }
+  poll();
+</script>
+</body>
+</html>
