@@ -24,6 +24,14 @@ export async function ensureDesk(db) {
       "CREATE TABLE IF NOT EXISTS desk_labels (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, color TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'topic', created_at TEXT NOT NULL)"
     )
     .run();
+  // What the scheduled sweep found: one row per label + message it matched, so
+  // a repeated sweep updates rather than duplicates. `seen_at` is when it last
+  // matched, which is what makes an old match fade.
+  await db
+    .prepare(
+      "CREATE TABLE IF NOT EXISTS desk_sweep (label TEXT NOT NULL, account TEXT NOT NULL, message_id TEXT NOT NULL, subject TEXT, sender TEXT, at TEXT, rank TEXT, seen_at TEXT NOT NULL, PRIMARY KEY (label, account, message_id))"
+    )
+    .run();
   // The colour of an inbox lives on its account row. Older databases do not
   // have the column yet; add it once.
   const cols = await db.prepare("PRAGMA table_info(inbox_accounts)").all();
@@ -141,6 +149,55 @@ export async function brief(env, call) {
   };
 }
 
+// ---------- the scheduled sweep ----------
+
+// Does one message belong to a label? The label's name, word by word, has to
+// appear in the sender, subject or preview: "Hackathons" matches a Devpost
+// letter, "Music DSP" matches only a letter with both words. Pure, so it is
+// tested without a database.
+export function labelMatches(label, m) {
+  const words = String(label || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (!words.length) return false;
+  const hay = `${m.from || m.peer || ""} ${m.subject || ""} ${m.preview || m.snippet || m.body || ""}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+// Search every label across every inbox and remember what matched. Runs from
+// the Worker's scheduled handler (wrangler.jsonc triggers.crons) with no user
+// asking, and from POST /api/desk/sweep by hand. Returns counts per label.
+export async function sweepLabels(env, call) {
+  await ensureDesk(env.DB);
+  const agentList = await roster(env.DB, env);
+  const accounts = await listAccounts(env.DB, agentList);
+  const { results } = await env.DB.prepare("SELECT name FROM desk_labels ORDER BY name").all();
+  const labels = (results || []).map((r) => r.name);
+  const now = new Date().toISOString();
+  const seen = new Map(); // account -> messages, read once for every label
+  for (const a of accounts) {
+    const r = await accountMessages(env.DB, a, call, 30);
+    if (r.ok) seen.set(a.name, r.messages);
+  }
+  const found = {};
+  for (const label of labels) {
+    let n = 0;
+    for (const [account, messages] of seen) {
+      for (const m of messages) {
+        if (!labelMatches(label, m)) continue;
+        n += 1;
+        const { rank } = rankMessage(m);
+        await env.DB
+          .prepare(
+            "INSERT INTO desk_sweep (label, account, message_id, subject, sender, at, rank, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(label, account, message_id) DO UPDATE SET subject = excluded.subject, sender = excluded.sender, at = excluded.at, rank = excluded.rank, seen_at = excluded.seen_at"
+          )
+          .bind(label, account, String(m.id == null ? "" : m.id), String(m.subject || "").slice(0, 300), String(m.from || m.peer || "").slice(0, 300), String(m.at || m.date || ""), rank, now)
+          .run();
+      }
+    }
+    found[label] = n;
+  }
+  return { at: now, accounts: seen.size, labels: found };
+}
+
 // ---------- HTTP routes: /api/desk ----------
 
 export async function serveDesk(request, env, url, who, agents = [], call) {
@@ -156,6 +213,21 @@ export async function serveDesk(request, env, url, who, agents = [], call) {
   if (p === "/api/desk/triage" && request.method === "GET") {
     if (!owner) return json({ error: "owner only" }, 403);
     return json(await gather(env, call, { limit: Number(url.searchParams.get("limit")) || 15 }));
+  }
+
+  // The sweep: run it now, or read what the last one found.
+  if (p === "/api/desk/sweep" && request.method === "POST") {
+    if (!owner) return json({ error: "owner only" }, 403);
+    return json(await sweepLabels(env, call));
+  }
+  if (p === "/api/desk/sweep" && request.method === "GET") {
+    const label = url.searchParams.get("label") || "";
+    const sql = label
+      ? "SELECT label, account, message_id, subject, sender, at, rank, seen_at FROM desk_sweep WHERE label = ? ORDER BY seen_at DESC, at DESC LIMIT 200"
+      : "SELECT label, account, message_id, subject, sender, at, rank, seen_at FROM desk_sweep ORDER BY seen_at DESC, at DESC LIMIT 200";
+    const stmt = env.DB.prepare(sql);
+    const { results } = await (label ? stmt.bind(label) : stmt).all();
+    return json(results || []);
   }
 
   // Address book: the people AIME writes to and hears from.

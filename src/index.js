@@ -17,7 +17,7 @@ import { parseFacts, rememberFacts, listFacts, renderFacts, EXTRACT_PROMPT } fro
 import { servePeople } from "./people.js";
 import { serveMcp, listServers, scopedTools, runTool, resultText } from "./mcp.js";
 import { serveInboxes } from "./inboxes.js";
-import { serveDesk, ensureDesk } from "./desk.js";
+import { serveDesk, ensureDesk, sweepLabels } from "./desk.js";
 import { serveVoice } from "./voice.js";
 import { roster, modelConfig, serveSettings } from "./settings.js";
 
@@ -382,5 +382,10 @@ export default {
       (await routeAgentRequest(request, env, ctx)) ??
       new Response("AIME worker online.", { headers: { "content-type": "text/plain" } })
     );
+  },
+  // The sweep on a timer (wrangler.jsonc "triggers"): every label is searched
+  // for across every inbox, in the background, with nobody asking.
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(sweepLabels(env, () => {}).then((r) => console.log(`[aime] sweep done: ${JSON.stringify(r)}`)));
   },
 };

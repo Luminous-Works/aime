@@ -21,5 +21,9 @@
     "AIME_ALLOWED": "owner@luminousworksllc.com",
     "AIME_FROM_NAME": "AIME"
   },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // The label sweep (src/desk.js sweepLabels, the Worker's scheduled handler):
+  // every label searched across every inbox in the background. Every 6 hours;
+  // wrangler dev runs cron triggers locally too, so it fires without a deploy.
+  "triggers": { "crons": ["0 */6 * * *"] }
 }
