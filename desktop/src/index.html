@@ -91,6 +91,9 @@
       <div class="state"><span class="dot ok"></span><div><div class="name">AIME on this computer</div><div class="ver" id="foundUrl"></div></div></div>
       <button class="primary" id="useLocal">Use it</button>
     </div>
+    <div class="form" id="addressForm">
+      <div><label for="url">Server address</label><input id="url" placeholder="http://127.0.0.1:7928" autocomplete="off" spellcheck="false"></div>
+    </div>
     <div class="form" id="signinForm">
       <div><label for="on-url">Server address</label><input id="on-url" placeholder="http://127.0.0.1:7928" autocomplete="off" spellcheck="false"></div>
       <div class="row">
@@ -134,15 +137,11 @@
     </div>
 
     <h1>Connection</h1>
-    <div><label for="url">Server address</label><input id="url" placeholder="http://127.0.0.1:7928" autocomplete="off" spellcheck="false"></div>
-    <div class="row">
-      <div><label for="username">User name</label><input id="username" placeholder="owner" autocomplete="username" spellcheck="false"></div>
-      <div><label for="password">Password</label><div class="pw"><input id="password" type="password" autocomplete="current-password"><button type="button" id="reveal" aria-label="Show password" aria-pressed="false">Show</button></div></div>
-    </div>
+    <p class="ver" id="connLine"></p>
     <div class="btns">
-      <button class="primary" id="save">Save and connect</button>
       <button id="check">Check now</button>
       <button id="dash">Open AIME</button>
+      <button id="reconnect">Change connection</button>
     </div>
     <div id="setstatus"></div>
     <div class="card" id="counts"></div>
@@ -189,11 +188,10 @@
       show('settings');
       $('markSub').textContent = '· SETTINGS';
       $('setstatus').textContent = 'Connected to ' + saved.url;
+      if ($('connLine')) $('connLine').textContent = 'Signed in as ' + (saved.username || 'owner') + '.';
       $('setstatus').className = 'ok';
     }
     $('url').value = saved.url || (localSignIn && localSignIn.url) || 'http://127.0.0.1:7928';
-    $('username').value = saved.username || '';
-    $('password').value = saved.password || '';
     try {
       const p = await invoke('get_prefs');
       $('launch').checked = !!p.launch_at_startup;
@@ -274,20 +272,6 @@
     $('updatestatus').textContent = 'You are on the latest version, AIME Desktop 0.1.0.';
   };
 
-  $('save').onclick = async () => {
-    const btn = $('save'); btn.disabled = true;
-    $('setstatus').textContent = 'Connecting...';
-    try {
-      const r = await invoke('save_settings', { server: { url: $('url').value, username: $('username').value, password: $('password').value } });
-      $('url').value = r.url;
-      $('setstatus').textContent = 'Connected. ' + r.unread + ' unread.';
-      $('setstatus').className = 'ok';
-      $('counts').style.display = 'block';
-      $('counts').textContent = Object.entries(r.counts || {}).map(([k, v]) => k.padEnd(10) + v).join('\n') || 'No mailboxes yet.';
-    } catch (e) { $('setstatus').textContent = String(e); $('setstatus').className = 'bad'; }
-    btn.disabled = false;
-  };
-
   $('check').onclick = async () => {
     $('setstatus').textContent = 'Checking...';
     try { const n = await invoke('check_now'); $('setstatus').textContent = n + ' unread.'; $('setstatus').className = 'ok'; }
@@ -306,7 +290,14 @@
   };
   document.querySelectorAll('.pw button').forEach((b) => { b.onclick = reveal(b); });
 
-  $('dash').onclick = async () => {
+  $('reconnect').onclick = () => {
+    $('view-settings').classList.add('hidden');
+    $('view-getstarted').classList.remove('hidden');
+    $('markSub').textContent = '· GET STARTED';
+    step('step-signin');
+  };
+
+$('dash').onclick = async () => {
     try { const target = await invoke('open_dashboard_window', { url: $('url').value }); $('setstatus').textContent = 'Opening ' + target + '...'; }
     catch (e) { $('setstatus').textContent = String(e); $('setstatus').className = 'bad'; }
   };

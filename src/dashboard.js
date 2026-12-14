@@ -543,7 +543,10 @@ if ($('#saveModel')) $('#saveModel').onclick = () => saveSettings('model', '#mod
 if ($('#saveVoice')) $('#saveVoice').onclick = () => saveSettings('voice', '#voiceNote', $('#saveVoice'));
 
 loadKeys().catch(() => {});
-fillTo(); loadSettings().catch(() => {}); loadCrew().catch(() => {}); setInterval(() => loadCrew().catch(() => {}), 15000);
+// The roster comes first: the tabs and the mail are drawn from it, and running
+// these in parallel drew the old hard-coded crew before the real one arrived.
+loadSettings().catch(() => {}).then(() => { fillTo(); loadCrew().catch(() => {}); });
+setInterval(() => loadCrew().catch(() => {}), 15000);
 refresh();
 setInterval(refresh, 15000);
 </script>
