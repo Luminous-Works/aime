@@ -103,18 +103,26 @@ function peopleIndex(rows) {
   return map;
 }
 
-async function gather(env, call, { limit = 20, accounts = null } = {}) {
+// Accounts that live in this AIME's own database answer in milliseconds; the
+// rest go out over MCP (Gmail's IMAP round-trip is a second or more). The
+// console paints the fast half at once and the slow half when it lands.
+const isLocal = (a) => a.kind === "crew";
+
+async function gather(env, call, { limit = 20, accounts = null, fast = false } = {}) {
   const agentList = await roster(env.DB, env);
   const all = await listAccounts(env.DB, agentList);
-  const chosen = accounts ? all.filter((a) => accounts.includes(a.name)) : all;
+  const chosen = (accounts ? all.filter((a) => accounts.includes(a.name)) : all).filter((a) => !fast || isLocal(a));
   const people = peopleIndex(((await env.DB.prepare("SELECT addr, name, org, pinned FROM address_book").all()).results) || []);
   const out = [];
   const errors = [];
-  for (const a of chosen) {
-    const r = await accountMessages(env.DB, a, call, limit);
+  // Every account is asked at once, not one after another: the external ones
+  // (Gmail's IMAP round-trip) are what made Triage and the Brief take seconds.
+  const perAccount = await Promise.all(chosen.map((a) => accountMessages(env.DB, a, call, limit)));
+  chosen.forEach((a, i) => {
+    const r = perAccount[i];
     if (!r.ok) {
       errors.push({ account: a.name, error: r.error });
-      continue;
+      return;
     }
     for (const m of r.messages) {
       const from = String(m.from || m.peer || "").toLowerCase();
@@ -129,7 +137,7 @@ async function gather(env, call, { limit = 20, accounts = null } = {}) {
         person: known ? { name: known.name, org: known.org } : null,
       });
     }
-  }
+  });
   out.sort((x, y) => y.score - x.score);
   return { messages: out, errors };
 }
@@ -222,7 +230,7 @@ export async function serveDesk(request, env, url, who, agents = [], call) {
   }
   if (p === "/api/desk/triage" && request.method === "GET") {
     if (!owner) return json({ error: "owner only" }, 403);
-    return json(await gather(env, call, { limit: Number(url.searchParams.get("limit")) || 15 }));
+    return json(await gather(env, call, { limit: Number(url.searchParams.get("limit")) || 15, fast: url.searchParams.get("fast") === "1" }));
   }
 
   // The sweep: run it now, or read what the last one found.
