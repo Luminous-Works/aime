@@ -295,6 +295,16 @@ export class EmailAgent extends Agent {
 // name and the password is that agent's own key (scoped to that agent's mailbox).
 async function whoAmI(request, env, agents = AGENTS) {
   if (checkAuth(request, env)) return { role: "owner" };
+  // The AIME Desktop on this machine signs in by itself: it sends the token as
+  // a bearer header (the window never has to ask for a password), and only a
+  // request coming from this machine itself is accepted.
+  const host = new URL(request.url).hostname;
+  const fromThisMachine = host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+  const bearer = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") || "");
+  if (bearer && fromThisMachine) {
+    const token = env && env.AIME_ADMIN_TOKEN ? String(env.AIME_ADMIN_TOKEN).trim() : "";
+    if (token && bearer[1] === token) return { role: "owner" };
+  }
   const h = request.headers.get("authorization") || "";
   const m = /^Basic\s+(.+)$/i.exec(h);
   if (!m) return null;
@@ -333,7 +343,13 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/health") return new Response("ok");
     if (url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/classic") {
-      if (!checkAuth(request, env)) {
+      // The same two ways in the API takes: a basic sign-in, or (from this
+      // machine only) the desktop app's bearer token - so the app's window
+      // never asks for a password it already knows.
+      let agents0 = AGENTS;
+      try { agents0 = await roster(env.DB, env); } catch (e) {}
+      const who = await whoAmI(request, env, agents0);
+      if (!who) {
         return new Response("AIME — sign in required", {
           status: 401,
           headers: { "www-authenticate": 'Basic realm="AIME", charset="UTF-8"' },

@@ -16,6 +16,9 @@ import { fileURLToPath } from "node:url";
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "src-tauri", "icons");
 const OBSIDIAN = [2, 6, 9];   // Deep Cavity Obsidian, the ground of the livery
 const LAMBDA = [255, 255, 255]; // the mark is single-colour, currentColor-driven
+// AIME green, the accent of the console: the tile is obsidian ringed with it,
+// so the icon has a colour of its own and not just a white mark on black.
+const AIME = [46, 204, 113];
 
 // lambda.svg's silhouette as a path in a 32x32 box: rounded polygon through
 // these points (M 7.05 27.5 ... apex 16.5 4.42 ... right foot 23 27.5 ...
@@ -49,7 +52,7 @@ function render(size) {
   const s = size / 32;
   const radius = 7 * s;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    let tile = 0, mark = 0;
+    let tile = 0, mark = 0, edge = 0;
     for (let sy = 0; sy < SS; sy++) for (let sx = 0; sx < SS; sx++) {
       const fx = x + (sx + 0.5) / SS, fy = y + (sy + 0.5) / SS;
       // rounded square: distance to the inner rectangle of the tile
@@ -57,13 +60,20 @@ function render(size) {
       const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - radius;
       if (outside > 0) continue;
       tile++;
+      // The green ring: the outer 18% of the corner radius.
+      if (outside > -radius * 0.18) edge++;
       if (inLambda(fx / s, fy / s)) mark++;
     }
     const n = SS * SS;
     const a = Math.round((tile / n) * 255);
     const m = tile ? mark / tile : 0;
+    const ring = tile ? edge / tile : 0;
     const i = (y * size + x) * 4;
-    for (let c = 0; c < 3; c++) px[i + c] = Math.round(OBSIDIAN[c] * (1 - m) + LAMBDA[c] * m);
+    // Obsidian ground, the ring in AIME green, the lambda white over both.
+    for (let c = 0; c < 3; c++) {
+      const ground = OBSIDIAN[c] * (1 - ring) + AIME[c] * ring;
+      px[i + c] = Math.round(ground * (1 - m) + LAMBDA[c] * m);
+    }
     px[i + 3] = a;
   }
   return px;

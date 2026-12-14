@@ -81,6 +81,33 @@ export async function removeAccount(db, name) {
   return { ok: true };
 }
 
+// Mail headers arrive in "encoded words": =?utf-8?B?<base64>?= (or ?Q? with
+// quoted-printable). Left as they are, every non-ASCII subject shows as
+// gibberish in the inbox, so each word is decoded back to its text.
+export function decodeWords(s) {
+  return String(s || "")
+    .replace(/=\?([^?]+)\?([BbQq])\?([^?]*)\?=/g, (whole, _charset, enc, text) => {
+      try {
+        if (enc.toUpperCase() === "B") return Buffer.from(text, "base64").toString("utf8");
+        return Buffer.from(text.replace(/_/g, " ").replace(/=([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))), "latin1").toString("utf8");
+      } catch (e) {
+        return whole;
+      }
+    })
+    // Adjacent encoded words are joined without the whitespace between them.
+    .replace(/\?=\s+=\?/g, "?==?");
+}
+
+// "\"Atlassian\" <info@e.atlassian.com>" -> "Atlassian"; a bare address stays
+// as it is. The inbox reads people, not header syntax.
+export function senderName(s) {
+  const t = decodeWords(s).trim();
+  const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(t);
+  if (!m) return t;
+  const name = m[1].trim();
+  return name || m[2].trim();
+}
+
 // Turn one MCP tool result into a list of messages. Gmail's listMessages
 // returns text blocks that are JSON per message, so parse every JSON block and
 // fall back to the raw text when nothing parses.
@@ -100,7 +127,17 @@ export function parseMessages(result) {
     else if (v && typeof v === "object") out.push(v);
     else out.push({ text: b.text });
   }
-  return out;
+  // Every message leaves here readable: the subject and sender decoded, at in
+  // a form a date can be made from.
+  return out.map((m) => {
+    if (!m || typeof m !== "object") return m;
+    const clean = { ...m };
+    if (clean.subject) clean.subject = decodeWords(clean.subject);
+    for (const k of ["from", "sender"]) if (clean[k]) clean[k] = decodeWords(clean[k]);
+    if (clean.from) clean.sender = senderName(clean.from);
+    if (clean.date && !clean.at) clean.at = clean.date;
+    return clean;
+  });
 }
 
 // Load one account's inbox. Crew mailboxes read D1 directly; MCP accounts call

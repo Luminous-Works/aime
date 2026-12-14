@@ -3,7 +3,7 @@
 // Proton, ...) go through an MCP server via the injected `call`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseMessages, loadInbox, sendFromAccount } from "../src/inboxes.js";
+import { parseMessages, loadInbox, sendFromAccount, decodeWords, senderName } from "../src/inboxes.js";
 
 function fakeDb(mailRows = [], accounts = []) {
   const state = { accounts: new Map(accounts.map((a) => [a.name, a])) };
@@ -113,4 +113,35 @@ test("parseMessages unwraps the {success, count, messages} envelope Gmail sends"
   const out = parseMessages(r);
   assert.equal(out.length, 2);
   assert.equal(out[1].subject, "b");
+});
+
+test("decodeWords turns MIME encoded words back into text", () => {
+  assert.equal(decodeWords("=?utf-8?B?cmU6IFN1bmRheSBicmllZg==?="), "re: Sunday brief");
+  assert.equal(decodeWords("=?utf-8?Q?caf=C3=A9?="), "café");
+  assert.equal(decodeWords("=?utf-8?B?QUlNRQ==?= <aime@agents.luminousworksllc.com>"), "AIME <aime@agents.luminousworksllc.com>");
+  assert.equal(decodeWords("plain subject"), "plain subject");
+});
+
+test("senderName reads the name, and keeps a bare address", () => {
+  assert.equal(senderName('"Atlassian" <info@e.atlassian.com>'), "Atlassian");
+  assert.equal(senderName("Google <no-reply@accounts.google.com>"), "Google");
+  assert.equal(senderName("someone@example.com"), "someone@example.com");
+});
+
+test("parseMessages decodes subjects and senders and fills at from date", () => {
+  const r = {
+    content: [
+      {
+        type: "text",
+        text: JSON.stringify({
+          success: true,
+          messages: [{ id: "9", subject: "=?utf-8?B?cmU6IEhlbGxv?=", from: '"AIME" <aime@agents.x>', date: "2026-12-13T14:58:44.000Z" }],
+        }),
+      },
+    ],
+  };
+  const [m] = parseMessages(r);
+  assert.equal(m.subject, "re: Hello");
+  assert.equal(m.sender, "AIME");
+  assert.equal(m.at, "2026-12-13T14:58:44.000Z");
 });

@@ -9,7 +9,6 @@
           --mono:"Cascadia Mono","JetBrains Mono",Consolas,monospace; --head:"Rajdhani","Segoe UI",sans-serif; --body:"Segoe UI",system-ui,sans-serif; }
   * { box-sizing:border-box; }
   html,body { height:100%; margin:0; background:var(--bg); color:var(--ink); font-family:var(--body); }
-  @media (prefers-color-scheme:light) { /* the product is dark-first; keep the same look */ }
   .mark { display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--line); letter-spacing:.12em; font-family:var(--head); font-weight:700; font-size:14px; }
   .mark b { color:var(--green); font-size:18px; }
   .mark span { color:var(--dim); font-weight:500; }
@@ -34,12 +33,10 @@
   .pw input { flex:1; }
   .pw button { padding:0 10px; font-size:11px; border-color:var(--line); color:var(--dim); }
   .pw button:hover { border-color:var(--green); color:var(--green); background:transparent; }
-  #status { font-family:var(--mono); font-size:12px; color:var(--dim); min-height:1.4em; }
-  #status.ok { color:var(--green); } #status.bad { color:var(--bad); }
-  .card { background:var(--bg1); border:1px solid var(--line); padding:12px 14px; font-family:var(--mono); font-size:12px; white-space:pre-wrap; display:none; }
-  /* Mailbox counts can outgrow the card; keep them in a capped scroll area
-     with a scrollbar in the palette rather than the default light one. */
-  #counts { max-height:240px; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
+  #status, #setstatus { font-family:var(--mono); font-size:12px; color:var(--dim); min-height:1.4em; }
+  #status.ok, #setstatus.ok { color:var(--green); } #status.bad, #setstatus.bad { color:var(--bad); }
+  .card { background:var(--bg1); border:1px solid var(--line); padding:12px 14px; font-family:var(--mono); font-size:12px; white-space:pre-wrap; }
+  #counts { max-height:240px; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent; display:none; }
   #counts:hover { scrollbar-color:var(--green) transparent; }
   #counts::-webkit-scrollbar { width:10px; }
   #counts::-webkit-scrollbar-track { background:transparent; }
@@ -51,90 +48,221 @@
   .row2 { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
   #updatestatus { font-family:var(--mono); font-size:12px; color:var(--dim); }
   .ver { font-family:var(--mono); font-size:11px; color:var(--dim); }
+  .hidden { display:none !important; }
+
+  /* Get Started: a first-run welcome, not a settings page. */
+  .welcome { max-width:640px; margin:7vh auto 0; padding:0 18px; display:grid; gap:16px; text-align:center; }
+  .welcome .big { font-family:var(--head); font-size:36px; letter-spacing:.12em; color:var(--ink); }
+  .welcome .big b { color:var(--green); }
+  .welcome .sub { font-size:15px; color:var(--dim); line-height:1.55; }
+  .welcome .steps { display:grid; gap:8px; text-align:left; background:var(--bg1); border:1px solid var(--line); padding:14px 16px; font-family:var(--mono); font-size:12px; color:var(--dim); }
+  .welcome .steps b { color:var(--ink); }
+  .welcome .btns { justify-content:center; flex-wrap:wrap; }
+  .welcome button.primary { padding:12px 28px; font-size:14px; }
+  .welcome .fine { font-family:var(--mono); font-size:11px; color:var(--dim); }
+  .welcome .form { display:grid; gap:10px; text-align:left; }
+  .welcome .form input { padding:11px 13px; font-size:13px; }
+  .found { display:flex; align-items:center; gap:10px; justify-content:space-between; text-align:left; }
+  .found .state { display:flex; align-items:center; gap:8px; }
+  .found .name { color:var(--ink); font-weight:600; }
 </style>
 </head>
 <body>
-<div class="mark"><b>AIME</b> DESKTOP <span>· SETUP</span><div class="dot" id="dot"></div></div>
-<main>
-  <h1>Connect to your AIME server</h1>
-  <p>The address of a running AIME (for example <code>http://127.0.0.1:8787</code> locally, or your deployed worker URL), and the password you sign in with. It is stored on this machine only.</p>
-  <div>
-    <label for="url">Server address</label>
-    <input id="url" placeholder="http://127.0.0.1:8787" autocomplete="off" spellcheck="false">
-  </div>
-  <div class="row">
-    <div>
-      <label for="username">User name</label>
-      <input id="username" placeholder="owner" autocomplete="username" spellcheck="false">
+<div class="mark" id="mark"><b>AIME</b> DESKTOP <span id="markSub">· GET STARTED</span><div class="dot" id="dot"></div></div>
+
+<!-- First run: welcome, then sign in, then mail. Three short steps. -->
+<section id="view-getstarted">
+  <div class="welcome" id="step-welcome">
+    <div class="big">Welcome to <b>AIME</b></div>
+    <div class="sub">Your AI email assistant: it reads your mail, tells you what wants you first, and writes replies in your voice.</div>
+    <div class="steps">
+      <div><b>1.</b> Sign in to your AIME account.</div>
+      <div><b>2.</b> Connect your email.</div>
+      <div><b>3.</b> Start saving time: Inbox, Triage and Daily Brief are waiting.</div>
     </div>
-    <div>
-      <label for="password">Password</label>
-      <div class="pw">
-        <input id="password" type="password" placeholder="your dashboard password" autocomplete="current-password">
-        <button type="button" id="reveal" aria-label="Show password" aria-pressed="false">Show</button>
+    <div class="btns"><button class="primary" id="begin">Get started</button></div>
+    <div class="fine" id="welcomenote"></div>
+  </div>
+
+  <div class="welcome hidden" id="step-signin">
+    <div class="big">Sign in to <b>AIME</b></div>
+    <div class="sub" id="signinLead">Use the account you made on the AIME website.</div>
+    <div class="found card" id="foundLocal" style="display:none">
+      <div class="state"><span class="dot ok"></span><div><div class="name">AIME on this computer</div><div class="ver" id="foundUrl"></div></div></div>
+      <button class="primary" id="useLocal">Use it</button>
+    </div>
+    <div class="form" id="signinForm">
+      <div><label for="on-url">Server address</label><input id="on-url" placeholder="http://127.0.0.1:7928" autocomplete="off" spellcheck="false"></div>
+      <div class="row">
+        <div><label for="on-username">User name</label><input id="on-username" placeholder="you or your email" autocomplete="username" spellcheck="false"></div>
+        <div><label for="on-password">Password</label><div class="pw"><input id="on-password" type="password" autocomplete="current-password"><button type="button" id="on-reveal" aria-label="Show password" aria-pressed="false">Show</button></div></div>
       </div>
     </div>
-  </div>
-  <div class="btns">
-    <button class="primary" id="save">Save and connect</button>
-    <button id="check">Check now</button>
-    <button id="dash">Open AIME</button>
-  </div>
-  <div id="status"></div>
-  <div class="card" id="counts"></div>
-  <p>Once connected, new mail arrives as a desktop notification and the tray icon stays in the background. Click it to come back here.</p>
-
-  <h1>Settings</h1>
-  <div class="prefs">
-    <label class="check"><input type="checkbox" id="launch"> Launch on startup</label>
-    <label class="check"><input type="checkbox" id="tray"> Minimize to tray when closing the window</label>
-    <label class="check"><input type="checkbox" id="local"> Run AIME on this computer (starts and stops with the app)</label>
-    <div class="ver" id="serverstatus"></div>
-    <div class="row2">
-      <button id="updates">Check for updates</button>
-      <span id="updatestatus">You are on AIME Desktop 0.1.0.</span>
+    <div id="status"></div>
+    <div class="btns">
+      <button class="primary" id="signin">Sign in</button>
+      <button id="skip">Skip for now</button>
     </div>
-    <div class="ver">Version 0.1.0</div>
+    <div class="fine">The sign-in stays on this machine only.</div>
   </div>
-</main>
+
+  <div class="welcome hidden" id="step-mail">
+    <div class="big">Connect <b>your mail</b></div>
+    <div class="sub">AIME reads your Inbox, Triage and Daily Brief from the accounts you add. Gmail is added inside AIME under Accounts.</div>
+    <div class="steps">
+      <div><b>AIME is ready.</b> Your Inbox, Triage and Daily Brief open together.</div>
+      <div>Add Gmail (or another account) from <b>Accounts</b> whenever you want it in the inbox.</div>
+    </div>
+    <div class="btns"><button class="primary" id="openAime">Open AIME</button></div>
+  </div>
+</section>
+
+<!-- After setup: settings, opened on purpose (tray, or "Settings" below). -->
+<section id="view-settings" class="hidden">
+  <main>
+    <h1>Settings</h1>
+    <div class="prefs">
+      <label class="check"><input type="checkbox" id="launch"> Launch on startup</label>
+      <label class="check"><input type="checkbox" id="tray"> Minimize to tray when closing the window</label>
+      <label class="check"><input type="checkbox" id="local"> Run AIME on this computer (starts and stops with the app)</label>
+      <div class="ver" id="serverstatus"></div>
+      <div class="row2">
+        <button id="updates">Check for updates</button>
+        <span id="updatestatus">You are on AIME Desktop 0.1.0.</span>
+      </div>
+      <div class="ver">Version 0.1.0</div>
+    </div>
+
+    <h1>Connection</h1>
+    <div><label for="url">Server address</label><input id="url" placeholder="http://127.0.0.1:7928" autocomplete="off" spellcheck="false"></div>
+    <div class="row">
+      <div><label for="username">User name</label><input id="username" placeholder="owner" autocomplete="username" spellcheck="false"></div>
+      <div><label for="password">Password</label><div class="pw"><input id="password" type="password" autocomplete="current-password"><button type="button" id="reveal" aria-label="Show password" aria-pressed="false">Show</button></div></div>
+    </div>
+    <div class="btns">
+      <button class="primary" id="save">Save and connect</button>
+      <button id="check">Check now</button>
+      <button id="dash">Open AIME</button>
+    </div>
+    <div id="setstatus"></div>
+    <div class="card" id="counts"></div>
+    <p>New mail arrives as a desktop notification while the tray icon stays in the background. Click it to come back here.</p>
+  </main>
+</section>
+
 <script>
   const T = window.__TAURI__;
   const invoke = T ? T.core.invoke : async () => { throw new Error('This window runs inside AIME Desktop only.'); };
   const $ = (id) => document.getElementById(id);
-  const setStatus = (text, cls) => { const s = $('status'); s.textContent = text; s.className = cls || ''; $('dot').className = 'dot' + (cls === 'ok' ? ' ok' : cls === 'bad' ? ' bad' : ''); };
+  const setStatus = (text, cls) => {
+    const s = $('status');
+    if (s) { s.textContent = text; s.className = cls || ''; }
+    if ($('dot')) $('dot').className = 'dot' + (cls === 'ok' ? ' ok' : cls === 'bad' ? ' bad' : '');
+  };
+  const show = (view) => {
+    $('view-getstarted').classList.toggle('hidden', view !== 'getstarted');
+    $('view-settings').classList.toggle('hidden', view !== 'settings');
+  };
+  const step = (id) => {
+    for (const s of ['step-welcome', 'step-signin', 'step-mail']) $(s).classList.toggle('hidden', s !== id);
+  };
+
+  let saved = { url: '', username: '', password: '' };
+  let localSignIn = null;
 
   async function load() {
     try {
       const s = await invoke('get_settings');
-      // No saved server yet: offer the local dev address as a real value, not a
-      // placeholder, so Open dashboard works before the first save.
-      $('url').value = s.url || 'http://127.0.0.1:8787'; $('username').value = s.username || ''; $('password').value = s.password || '';
-      if (s.url) setStatus('Saved server: ' + s.url);
-    } catch (e) { setStatus(String(e), 'bad'); }
+      saved = s || saved;
+    } catch (e) { /* first run inside an older shell */ }
+    try {
+      localSignIn = await invoke('get_local_sign_in');
+    } catch (e) { localSignIn = null; }
+    // First run: nothing saved yet -> the welcome. After that the app opens on
+    // AIME itself (the Rust side) and this page is only the Settings view.
+    if (!saved.url) {
+      show('getstarted');
+      $('welcomenote').textContent = localSignIn
+        ? 'Found AIME on this computer.'
+        : 'No AIME was found on this computer; you can enter a server address yourself.';
+    } else {
+      show('settings');
+      $('markSub').textContent = '· SETTINGS';
+      $('setstatus').textContent = 'Connected to ' + saved.url;
+      $('setstatus').className = 'ok';
+    }
+    $('url').value = saved.url || (localSignIn && localSignIn.url) || 'http://127.0.0.1:7928';
+    $('username').value = saved.username || '';
+    $('password').value = saved.password || '';
     try {
       const p = await invoke('get_prefs');
       $('launch').checked = !!p.launch_at_startup;
       $('tray').checked = !!p.minimize_to_tray;
       $('local').checked = !!p.server_local;
-    } catch (e) { /* prefs are optional; the window still works */ }
+    } catch (e) { /* prefs are optional */ }
     try {
       const st = await invoke('server_status');
       $('serverstatus').textContent = 'AIME server: ' + st.state;
-    } catch (e) { /* older shell without the server: nothing to show */ }
+    } catch (e) { /* older shell */ }
   }
+
+  // Step 1 -> 2: sign in. The local AIME is offered as a one-click choice.
+  $('begin').onclick = () => {
+    step('step-signin');
+    if (localSignIn) {
+      $('foundLocal').style.display = 'flex';
+      $('foundUrl').textContent = localSignIn.url + ' · signed in as ' + localSignIn.username;
+      $('on-url').value = localSignIn.url;
+      $('on-username').value = localSignIn.username;
+    }
+    $('signinLead').textContent = localSignIn
+      ? 'AIME on this computer is ready: use it, or sign in to another AIME.'
+      : 'Enter the address and sign-in of the AIME you use.';
+  };
+  let useLocal = false;
+  $('useLocal').onclick = () => {
+    useLocal = true;
+    $('signin').textContent = 'Continue';
+    setStatus('Using the AIME on this computer.', 'ok');
+  };
+
+  $('signin').onclick = async () => {
+    const btn = $('signin');
+    btn.disabled = true;
+    const details = useLocal && localSignIn
+      ? localSignIn
+      : { url: $('on-url').value, username: $('on-username').value, password: $('on-password').value };
+    setStatus('Signing in to ' + details.url + '...');
+    try {
+      const r = await invoke('save_settings', { server: details });
+      setStatus('Signed in. ' + r.unread + ' unread.', 'ok');
+      step('step-mail');
+    } catch (e) {
+      setStatus(String(e), 'bad');
+    }
+    btn.disabled = false;
+  };
+
+  $('skip').onclick = () => step('step-mail');
+  $('openAime').onclick = async () => {
+    try {
+      await invoke('open_dashboard_window', { url: $('on-url').value });
+    } catch (e) {
+      setStatus(String(e), 'bad');
+    }
+  };
 
   // Preferences save as each box is toggled.
   const savePrefs = async () => {
     try {
       const p = await invoke('save_prefs', { prefs: { launch_at_startup: $('launch').checked, minimize_to_tray: $('tray').checked, server_local: $('local').checked } });
       if (p && p.server_local) $('url').value = $('url').value || 'http://127.0.0.1:7928';
-    } catch (e) { setStatus(String(e), 'bad'); }
+    } catch (e) { $('setstatus').textContent = String(e); }
   };
   $('launch').onchange = savePrefs;
   $('tray').onchange = savePrefs;
   $('local').onchange = savePrefs;
 
-  // The shell reports the local server as it starts, stops or fails.
   if (T && T.event) {
     T.event.listen('server-status', (e) => {
       const st = e.payload || {};
@@ -142,42 +270,45 @@
     });
   }
 
-  // No release feed is configured yet, so this only reports the current version.
   $('updates').onclick = () => {
     $('updatestatus').textContent = 'You are on the latest version, AIME Desktop 0.1.0.';
   };
 
   $('save').onclick = async () => {
-    const btn = $('save'); btn.disabled = true; setStatus('Connecting…');
+    const btn = $('save'); btn.disabled = true;
+    $('setstatus').textContent = 'Connecting...';
     try {
       const r = await invoke('save_settings', { server: { url: $('url').value, username: $('username').value, password: $('password').value } });
       $('url').value = r.url;
-      setStatus('Connected. ' + r.unread + ' unread.', 'ok');
+      $('setstatus').textContent = 'Connected. ' + r.unread + ' unread.';
+      $('setstatus').className = 'ok';
       $('counts').style.display = 'block';
       $('counts').textContent = Object.entries(r.counts || {}).map(([k, v]) => k.padEnd(10) + v).join('\n') || 'No mailboxes yet.';
-    } catch (e) { setStatus(String(e), 'bad'); }
+    } catch (e) { $('setstatus').textContent = String(e); $('setstatus').className = 'bad'; }
     btn.disabled = false;
   };
 
   $('check').onclick = async () => {
-    setStatus('Checking…');
-    try { const n = await invoke('check_now'); setStatus(n + ' unread.', 'ok'); }
-    catch (e) { setStatus(String(e), 'bad'); }
+    $('setstatus').textContent = 'Checking...';
+    try { const n = await invoke('check_now'); $('setstatus').textContent = n + ' unread.'; $('setstatus').className = 'ok'; }
+    catch (e) { $('setstatus').textContent = String(e); $('setstatus').className = 'bad'; }
   };
 
-  // Show/hide the password without touching its value.
-  $('reveal').onclick = () => {
-    const shown = $('password').type === 'text';
-    $('password').type = shown ? 'password' : 'text';
-    $('reveal').textContent = shown ? 'Show' : 'Hide';
-    $('reveal').setAttribute('aria-pressed', String(!shown));
-    $('password').focus();
+  // The password field exists in both views; each Show button toggles the
+  // first one it owns.
+  const reveal = (btn) => () => {
+    const input = btn.closest('.pw').querySelector('input');
+    const shown = input.type === 'text';
+    input.type = shown ? 'password' : 'text';
+    btn.textContent = shown ? 'Show' : 'Hide';
+    btn.setAttribute('aria-pressed', String(!shown));
+    input.focus();
   };
-  // Loads AIME in this window. The server's Basic auth prompt then asks for the
-  // dashboard password (the one saved here as its password).
+  document.querySelectorAll('.pw button').forEach((b) => { b.onclick = reveal(b); });
+
   $('dash').onclick = async () => {
-    try { const target = await invoke('open_dashboard_window', { url: $('url').value }); setStatus('Opening ' + target + '…', 'ok'); }
-    catch (e) { setStatus(String(e), 'bad'); }
+    try { const target = await invoke('open_dashboard_window', { url: $('url').value }); $('setstatus').textContent = 'Opening ' + target + '...'; }
+    catch (e) { $('setstatus').textContent = String(e); $('setstatus').className = 'bad'; }
   };
 
   load();
