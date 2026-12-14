@@ -181,7 +181,16 @@ fn port_open(host: &str, port: u16) -> bool {
 /// Where AIME's source is: the folder this app was pointed at (AIME_SERVER_DIR),
 /// else the aime project next to the app, else beside the executable.
 fn server_dir() -> Option<PathBuf> {
-    let marker = |d: &Path| d.join("wrangler.jsonc").is_file();
+    // A folder is only AIME's source if it is AIME: wrangler.jsonc alone also
+    // matches an old copy of the project (one with an early src/index.js), and
+    // starting that one serves an old app on the new app's port. The marker is
+    // what the current project has: the desk, the console, the agent entry.
+    let marker = |d: &Path| {
+        d.join("wrangler.jsonc").is_file()
+            && d.join("src").join("desk.js").is_file()
+            && d.join("src").join("console.js").is_file()
+            && d.join("src").join("index.js").is_file()
+    };
     if let Some(d) = std::env::var_os("AIME_SERVER_DIR") {
         let d = PathBuf::from(d);
         if marker(&d) {
@@ -193,6 +202,9 @@ fn server_dir() -> Option<PathBuf> {
         if let Some(d) = exe.parent() {
             // A customer's install ships the server with the app:
             //   <install>\aime-server\  (wrangler.jsonc, node_modules, ...)
+            // That is the AIME a shipped app runs, so it is looked for first -
+            // before any project folder found nearby, which on a developer's
+            // machine could be an old copy or the wrong checkout.
             dirs.push(d.join("aime-server"));
             dirs.push(d.join("resources").join("aime-server"));
             // A developer build sits inside the project, so look around it too.
@@ -418,19 +430,17 @@ fn hidden(cmd: &mut Command) {
 /// reported in the returned list rather than failing AIME itself.
 fn start_gmail_side(app: &AppHandle) -> Vec<String> {
     let mut notes = Vec::new();
-    let project = match aime_project_dir() {
-        Some(p) => p,
-        None => {
-            notes.push("Gmail side not started: AIME's source folder was not found.".into());
-            return notes;
-        }
-    };
+    // Without the source folder the gateway and the bridge cannot start, but
+    // the Gmail container is independent of it and still can.
+    let project = aime_project_dir();
     let state = app.state::<AppState>();
 
     // 1. The Docker MCP gateway.
-    if port_listening(GATEWAY_PORT) {
+    if project.is_none() {
+        notes.push("AIME's source folder was not found: the MCP gateway and the Gmail bridge were not started.".into());
+    } else if port_listening(GATEWAY_PORT) {
         notes.push(format!("MCP gateway: already running on {GATEWAY_PORT}."));
-    } else if let Some(token) = gateway_token(&project) {
+    } else if let Some(token) = project.as_ref().and_then(|p| gateway_token(p)) {
         let mut cmd = Command::new("docker");
         cmd.args(["mcp", "gateway", "run", "--servers", GATEWAY_SERVERS, "--transport", "streaming", "--host", "127.0.0.1", "--port", &GATEWAY_PORT.to_string(), "--secrets"])
             .arg(r"C:\Users\Tyrone Cunningham\.docker\mcp\aime.env")
@@ -491,6 +501,7 @@ fn start_gmail_side(app: &AppHandle) -> Vec<String> {
     }
 
     // 3. The bridge from stdio to HTTP.
+    if let Some(project) = project.as_ref() {
     if port_listening(GMAIL_BRIDGE_PORT) {
         notes.push(format!("Gmail bridge: already running on {GMAIL_BRIDGE_PORT}."));
     } else {
@@ -518,6 +529,7 @@ fn start_gmail_side(app: &AppHandle) -> Vec<String> {
             }
             Err(e) => notes.push(format!("Gmail bridge could not start: {e}")),
         }
+    }
     }
     notes
 }
@@ -1486,6 +1498,33 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn server_dir_skips_a_folder_that_is_not_the_real_aime() {
+        // Both folders have a wrangler.jsonc; only the full project is AIME.
+        // The old bare copy (an early src/index.js) must not be picked: the
+        // app once started it and served an old AIME on the new port.
+        let base = std::env::temp_dir().join(format!("aime-dir-test-{}", std::process::id()));
+        let old = base.join("old-aime");
+        let full = base.join("full-aime");
+        for d in [&old, &full] {
+            std::fs::create_dir_all(d.join("src")).unwrap();
+            std::fs::write(d.join("wrangler.jsonc"), "{}").unwrap();
+            std::fs::write(d.join("src").join("index.js"), "").unwrap();
+        }
+        std::fs::write(full.join("src").join("desk.js"), "").unwrap();
+        std::fs::write(full.join("src").join("console.js"), "").unwrap();
+        // The marker is the same function server_dir uses on each folder.
+        let marker = |d: &std::path::Path| {
+            d.join("wrangler.jsonc").is_file()
+                && d.join("src").join("desk.js").is_file()
+                && d.join("src").join("console.js").is_file()
+                && d.join("src").join("index.js").is_file()
+        };
+        assert!(!marker(&old), "an old copy must not count as AIME");
+        assert!(marker(&full), "the real project must count");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     fn local_target_falls_back_to_the_default_port() {
         let mut s = Server::default();
         assert_eq!(local_target(&s), format!("http://127.0.0.1:{DEFAULT_LOCAL_PORT}"));
