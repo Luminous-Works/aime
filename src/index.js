@@ -18,6 +18,7 @@ import { servePeople } from "./people.js";
 import { serveMcp, listServers, scopedTools, runTool, resultText } from "./mcp.js";
 import { serveInboxes } from "./inboxes.js";
 import { serveDesk, ensureDesk, sweepLabels } from "./desk.js";
+import { renderManual } from "./manual.js";
 import { serveVoice } from "./voice.js";
 import { roster, modelConfig, serveSettings } from "./settings.js";
 
@@ -342,6 +343,11 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/health") return new Response("ok");
+    // The Manual has nothing private in it, so it needs no sign-in: Help > Manual
+    // can open it in the app's window even before you are connected.
+    if (url.pathname === "/manual") {
+      return new Response(renderManual(), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
     if (url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/classic") {
       // The same two ways in the API takes: a basic sign-in, or (from this
       // machine only) the desktop app's bearer token - so the app's window
