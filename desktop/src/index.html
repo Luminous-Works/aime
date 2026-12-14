@@ -91,9 +91,6 @@
       <div class="state"><span class="dot ok"></span><div><div class="name">AIME on this computer</div><div class="ver" id="foundUrl"></div></div></div>
       <button class="primary" id="useLocal">Use it</button>
     </div>
-    <div class="form" id="addressForm">
-      <div><label for="url">Server address</label><input id="url" placeholder="http://127.0.0.1:7928" autocomplete="off" spellcheck="false"></div>
-    </div>
     <div class="form" id="signinForm">
       <div><label for="on-url">Server address</label><input id="on-url" placeholder="http://127.0.0.1:7928" autocomplete="off" spellcheck="false"></div>
       <div class="row">
@@ -191,7 +188,7 @@
       if ($('connLine')) $('connLine').textContent = 'Signed in as ' + (saved.username || 'owner') + '.';
       $('setstatus').className = 'ok';
     }
-    $('url').value = saved.url || (localSignIn && localSignIn.url) || 'http://127.0.0.1:7928';
+    $('on-url').value = saved.url || (localSignIn && localSignIn.url) || 'http://127.0.0.1:7928';
     try {
       const p = await invoke('get_prefs');
       $('launch').checked = !!p.launch_at_startup;
@@ -254,7 +251,7 @@
   const savePrefs = async () => {
     try {
       const p = await invoke('save_prefs', { prefs: { launch_at_startup: $('launch').checked, minimize_to_tray: $('tray').checked, server_local: $('local').checked } });
-      if (p && p.server_local) $('url').value = $('url').value || 'http://127.0.0.1:7928';
+      if (p && p.server_local) $('on-url').value = $('on-url').value || 'http://127.0.0.1:7928';
     } catch (e) { $('setstatus').textContent = String(e); }
   };
   $('launch').onchange = savePrefs;
@@ -298,7 +295,7 @@
   };
 
 $('dash').onclick = async () => {
-    try { const target = await invoke('open_dashboard_window', { url: $('url').value }); $('setstatus').textContent = 'Opening ' + target + '...'; }
+    try { const target = await invoke('open_dashboard_window', { url: $('on-url').value }); $('setstatus').textContent = 'Opening ' + target + '...'; }
     catch (e) { $('setstatus').textContent = String(e); $('setstatus').className = 'bad'; }
   };
 
