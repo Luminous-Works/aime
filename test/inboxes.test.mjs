@@ -3,7 +3,7 @@
 // Proton, ...) go through an MCP server via the injected `call`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseMessages, loadInbox, sendFromAccount, decodeWords, senderName } from "../src/inboxes.js";
+import { parseMessages, loadInbox, sendFromAccount, decodeWords, senderName, readFromAccount } from "../src/inboxes.js";
 
 function fakeDb(mailRows = [], accounts = []) {
   const state = { accounts: new Map(accounts.map((a) => [a.name, a])) };
@@ -144,4 +144,27 @@ test("parseMessages decodes subjects and senders and fills at from date", () => 
   assert.equal(m.subject, "re: Hello");
   assert.equal(m.sender, "AIME");
   assert.equal(m.at, "2026-12-13T14:58:44.000Z");
+});
+
+test("readFromAccount falls back to the search tool when the connector has no read tool", async () => {
+  const calls = [];
+  const call = async (c) => { calls.push(c); return { ok: true, result: { content: [] } }; };
+  const account = { name: "gmail", address: "me@x", kind: "mcp", server: "gmail", enabled: true, read_tool: "", find_tool: "findMessage" };
+  const r = await readFromAccount(fakeDb(), account, call, { id: "42", read: account.read_tool, find: account.find_tool });
+  assert.equal(r.ok, true);
+  assert.deepEqual(calls[0], { server: "gmail", tool: "findMessage", args: { account: "me@x", query: "42" } });
+});
+
+test("readFromAccount reads a crew mailbox from D1", async () => {
+  const db = fakeDb();
+  db.prepare = () => ({
+    bind: () => ({
+      first: async () => ({ id: 7, direction: "in", peer: "a@x", subject: "Hi", body: "there", created_at: "2026-01-01" }),
+    }),
+  });
+  const account = { name: "claude", address: "claude", kind: "crew", enabled: true };
+  const r = await readFromAccount(db, account, async () => ({ ok: false }), { id: 7 });
+  assert.equal(r.ok, true);
+  assert.equal(r.message.subject, "Hi");
+  assert.equal(r.message.from, "a@x");
 });

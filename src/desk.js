@@ -12,6 +12,16 @@ import { listAccounts, loadInbox } from "./inboxes.js";
 import { roster } from "./settings.js";
 
 const LABEL_COLORS = ["green", "gold", "violet", "blue", "red", "teal"];
+// Any colour is allowed, not just the six names: a hex like "#ff8800" or
+// "#f80" is kept as given (lowercased), so labels are not limited to a
+// palette. Named presets stay for readability in the UI.
+const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+export function cleanColor(c, fallback = LABEL_COLORS[0]) {
+  const v = String(c || "").trim();
+  if (LABEL_COLORS.includes(v)) return v;
+  if (HEX_COLOR.test(v)) return v.toLowerCase();
+  return fallback;
+}
 
 export async function ensureDesk(db) {
   await db
@@ -262,7 +272,7 @@ export async function serveDesk(request, env, url, who, agents = [], call) {
     const b = await request.json().catch(() => ({}));
     const name = String(b.name || "").trim();
     if (!name) return json({ error: "name required" }, 400);
-    const color = LABEL_COLORS.includes(String(b.color)) ? String(b.color) : LABEL_COLORS[0];
+    const color = cleanColor(b.color);
     const kind = ["topic", "client", "industry", "date", "rank"].includes(String(b.kind)) ? String(b.kind) : "topic";
     await env.DB
       .prepare("INSERT INTO desk_labels (name, color, kind, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET color = excluded.color, kind = excluded.kind")

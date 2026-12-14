@@ -2,7 +2,7 @@
 // message. Both are pure, so they are tested without a database or a network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { labelMatches, rankMessage } from "../src/desk.js";
+import { labelMatches, rankMessage, cleanColor } from "../src/desk.js";
 
 test("rankMessage: a known person's unread reply is urgent", () => {
   const m = {
@@ -50,4 +50,12 @@ test("labelMatches: every word of the label has to appear, as written", () => {
 test("labelMatches: punctuation in the label is just a word break", () => {
   const m = { from: "aime@agents.x", subject: "Music & DSP weekly", preview: "" };
   assert.equal(labelMatches("Music & DSP", m), true);
+});
+
+test("cleanColor takes the presets, any hex, and falls back on nonsense", () => {
+  assert.equal(cleanColor("gold"), "gold");
+  assert.equal(cleanColor("#FF8800"), "#ff8800");
+  assert.equal(cleanColor("#f80"), "#f80");
+  assert.equal(cleanColor("chartreuse", "blue"), "blue");
+  assert.equal(cleanColor("", "green"), "green");
 });

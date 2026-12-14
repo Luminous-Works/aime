@@ -27,6 +27,35 @@ const CONTAINER = arg("container", "aime-gmail-host");
 // session id -> { child, pending: Map<id, {res, buffer}> }
 const sessions = new Map();
 
+// The connector can list, search and send but not read a message by id. The
+// bridge adds readMessage, which runs scripts/gmail-read.mjs inside the same
+// container (IMAP fetch + MIME decode), and merges it into tools/list.
+const READ_TOOL = {
+  name: "readMessage",
+  description: "Read one Gmail message by id: subject, from, date and the text body.",
+  inputSchema: {
+    type: "object",
+    properties: { id: { type: "string", description: "The message id from listMessages" } },
+    required: ["id"],
+  },
+};
+function runRead(id) {
+  return new Promise((resolve) => {
+    const child = spawn("docker", ["exec", CONTAINER, "node", "gmail-read.mjs", String(id)], { windowsHide: true });
+    let out = "", err = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (err += d));
+    child.on("exit", (code) => {
+      let parsed = null;
+      try {
+        parsed = JSON.parse(out);
+      } catch {}
+      if (code === 0 && parsed) resolve(parsed);
+      else resolve({ ok: false, error: parsed?.error || err.trim() || `gmail-read exited ${code}` });
+    });
+  });
+}
+
 function startContainerSession() {
   const child = spawn("docker", ["exec", "-i", CONTAINER, "node", "dist/index.js"], {
     stdio: ["pipe", "pipe", "pipe"],
@@ -97,13 +126,50 @@ const server = http.createServer(async (req, res) => {
   }
   // Every answer names its session, so the caller can keep using it.
   res.setHeader("mcp-session-id", id);
+  // readMessage is this bridge's own: answer it here, not in the container.
+  if (msg.method === "tools/call" && msg.params?.name === READ_TOOL.name) {
+    const id = msg.params?.arguments?.id;
+    const r = id ? await runRead(id) : { ok: false, error: "id required" };
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: msg.id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify(r, null, 2) }],
+          isError: !r.ok,
+        },
+      })
+    );
+    return;
+  }
   // A notification has no id and gets no body, per the MCP spec.
   if (msg.id === undefined) {
     session.child.stdin.write(JSON.stringify(msg) + "\n");
     res.writeHead(202).end();
     return;
   }
-  session.pending.set(msg.id, { res });
+  if (msg.method === "tools/list") {
+    // The container's list, plus readMessage.
+    const wrapper = {
+      writeHead: () => wrapper,
+      end: (text) => {
+        try {
+          const answer = JSON.parse(text);
+          const tools = answer?.result?.tools;
+          if (Array.isArray(tools) && !tools.some((t) => t.name === READ_TOOL.name)) tools.push(READ_TOOL);
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify(answer));
+        } catch {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(text);
+        }
+      },
+    };
+    session.pending.set(msg.id, { res: wrapper });
+  } else {
+    session.pending.set(msg.id, { res });
+  }
   session.child.stdin.write(JSON.stringify(msg) + "\n");
   // The container answers in order; a request that never gets one must not
   // hold the connection open forever.
