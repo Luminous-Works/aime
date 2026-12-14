@@ -63,6 +63,30 @@ read its mail, or write to the crew on the right: choose the agent, a subject, a
 message, and **SEND**. Mail to an agent lands in that agent's mailbox; whether it
 answers is its own decision.
 
+### Inbox, Triage, Daily Brief
+The desk: what your mail is, at a glance.
+
+- **Inbox**: every account AIME can see, one at a time (or **All mail**, which ranks
+  everything together). Each row has a rank rail on the left: **red** urgent, **gold**
+  important, **green** normal, grey later. The chips say which inbox and how urgent.
+  Click a message to read it in the pane beside the list.
+- **Triage**: the same mail across every account, the ones that want you first. A
+  message ranks higher when it is from someone in your address book (higher still if
+  pinned), when it is an unread reply, when it says invoice, deadline, security and the
+  like, and when it arrived recently; newsletters sink.
+- **Daily Brief**: counts by rank, unread per account, and the few messages that want
+  you first, read on a schedule or on demand.
+- **Label filter** (on Triage): pick a label and only mail whose sender, subject or
+  preview matches its words is shown. The same labels are searched in the background
+  by the sweep (every six hours while AIME runs, or the AIME-Sweep Windows task every
+  30 minutes), and what it finds is kept for the next time you look.
+
+### Desk
+Where labels and the address book live. A label has a name, a colour (the six presets
+or any colour) and a kind (topic, client, industry, date, importance). The address book
+holds the people who matter: their mail ranks higher, and a pinned person's mail is
+always urgent.
+
 ### Inboxes
 Every mail account AIME can see, in one place:
 
