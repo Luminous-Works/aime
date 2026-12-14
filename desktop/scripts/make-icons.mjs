@@ -15,6 +15,8 @@ import { fileURLToPath } from "node:url";
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "src-tauri", "icons");
 const OBSIDIAN = [2, 6, 9];   // Deep Cavity Obsidian, the ground of the livery
+// The ring is drawn at full saturation and made wider (see render): at 16px a
+// 1px dark-on-dark tile is invisible on a light wallpaper.
 const LAMBDA = [255, 255, 255]; // the mark is single-colour, currentColor-driven
 // AIME green, the accent of the console: the tile is obsidian ringed with it,
 // so the icon has a colour of its own and not just a white mark on black.
@@ -61,7 +63,7 @@ function render(size) {
       if (outside > 0) continue;
       tile++;
       // The green ring: the outer 18% of the corner radius.
-      if (outside > -radius * 0.18) edge++;
+      if (outside > -radius * 0.30) edge++;
       if (inLambda(fx / s, fy / s)) mark++;
     }
     const n = SS * SS;
