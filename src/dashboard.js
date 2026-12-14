@@ -76,6 +76,13 @@ export function renderDashboard() {
   :root { --bg:#020609; --bg1:#060d14; --bg2:#0b1825; --panel:#060d14; --line:rgba(46,204,113,.16); --line2:rgba(46,204,113,.35); --tx:#e6eef7; --dim:#8fa8ba; --muted:#4a6577; --hi:#e8b84b; --green:#2ECC71; --bad:#ff4d3d; --ok:#2ECC71;
     --mono:'JetBrains Mono','Courier New',monospace; --head:'Rajdhani','Arial Narrow',sans-serif; --body:'Crimson Text',Georgia,serif; }
   * { box-sizing:border-box; }
+  /* Scrollbars in the console's palette, not the browser's default. */
+  *{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--line2);border-radius:6px;border:2px solid transparent;background-clip:padding-box}
+  ::-webkit-scrollbar-thumb:hover{background:var(--green);background-clip:padding-box}
+  ::-webkit-scrollbar-corner{background:transparent}
   body { margin:0; background:radial-gradient(1200px 600px at 70% -10%,#0b2a1c 0%,transparent 60%),var(--bg); color:var(--tx); font:18px/1.45 var(--body); }
   header { padding:14px 24px; border-bottom:1px solid var(--line2); background:linear-gradient(180deg,var(--bg2),var(--bg1)); display:flex; align-items:baseline; gap:16px; }
   h1 { font:700 26px var(--head); letter-spacing:.14em; margin:0; text-transform:uppercase; }
