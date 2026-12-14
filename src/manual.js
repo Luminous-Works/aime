@@ -59,8 +59,9 @@ AIME is a Cloudflare Worker with three jobs:
 - **People**: who may reach AIME. A stranger's name is what their mail
   *claims*, not a verified identity - the address is real. Approve someone and
   their mail is answered; block them and it stays quiet. Undo puts it back.
-- **Accounts**: connect a mailbox - a name, the address, the MCP server, and
-  its list / read / send tools. The colour is the inbox's chip colour.
+- **Accounts**: connect and manage mailboxes - a name, the address, the MCP
+  server, its list / read / send tools, a colour; each account can be removed.
+  Keys stay in the MCP server, never in AIME.
 
 ## 5. Comms, Mission, Chat
 

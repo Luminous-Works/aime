@@ -98,8 +98,19 @@ Every mail account AIME can see, in one place:
 Each account gets a tab under Inboxes. The Connect card adds another one: a name, the
 address, the MCP server, and the list / read / send tools it uses.
 
+### Accounts
+Where mailboxes are connected and managed: each account with its address and
+colour, a **remove** button on each, and the Connect form (name, address, MCP
+server, list / read / send tools, colour). The crew mailboxes are always there;
+external ones (Gmail, a work account) are added here. Keys stay in the MCP
+server that holds them, never in AIME.
+
 ### Mission, Crew Keys
-The roster and the crew's API keys.
+Mission is the numbers: new mail you have not opened, crew online, chat today,
+keys issued, mail on the wire - then the crew roster (each agent's address,
+unread count, key and last seen; click one to open its mailbox or, for AIME,
+the chat). The wire feed that used to sit here repeated Comms and Chat, so it
+is gone. Crew Keys issues and revokes each agent's API key.
 
 ## 5. Inboxes and mail accounts
 
