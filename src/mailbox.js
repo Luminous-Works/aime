@@ -75,6 +75,17 @@ export async function markRead(db, mailbox, id) {
   await ensureMail(db);
   await db.prepare("UPDATE mail SET is_read = 1 WHERE id = ? AND mailbox = ?").bind(Number(id), mailbox).run();
 }
+// Delete one letter, or a list of them (the bulk delete), from one mailbox.
+// Only this AIME's own store is touched: a letter that also lives in Gmail is
+// still in Gmail, so the answer says what was done here, plainly.
+export async function deleteMail(db, mailbox, ids) {
+  await ensureMail(db);
+  const rows = (Array.isArray(ids) ? ids : [ids]).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  if (!rows.length) return 0;
+  const marks = rows.map(() => '?').join(',');
+  const r = await db.prepare('DELETE FROM mail WHERE mailbox = ? AND id IN (' + marks + ')').bind(mailbox, ...rows).run();
+  return r.meta ? r.meta.changes : rows.length;
+}
 export async function countSent(db, mailbox, peer) {
   await ensureMail(db);
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
@@ -192,7 +203,7 @@ export function authorize(who, action, mailbox) {
   if (!who) return { ok: false, status: 401 };
   if (who.role === "owner") return { ok: true };
   if (action === "mailboxes") return { ok: true };
-  if (["inbox", "read", "send"].includes(action) && who.name === String(mailbox || "").toLowerCase()) return { ok: true };
+  if (["inbox", "read", "send", "delete"].includes(action) && who.name === String(mailbox || "").toLowerCase()) return { ok: true };
   return { ok: false, status: 403 };
 }
 export async function serveKeys(request, env, url, agents = AGENTS) {
@@ -233,6 +244,16 @@ export async function serveMail(request, env, url, who, agents = AGENTS) {
     const d = deny("send", name); if (d) return d;
     const from = agentAddress(name, domain);
     return json(await send({ env, from, to: b.to, subject: b.subject, body: b.body, domain, owner, fromName: name, agents }));
+  }
+  if (p === "/api/mail/delete" && request.method === "POST") {
+    const b = await body(); if (!b) return json({ error: "bad json" }, 400);
+    const box = String(b.mailbox || "").toLowerCase();
+    const d = deny("delete", box); if (d) return d;
+    const ids = Array.isArray(b.ids) ? b.ids : [b.id];
+    const deleted = await deleteMail(env.DB, box, ids);
+    // An external account's letter is a copy AIME read; deleting it here does
+    // not delete it at the provider, so say so rather than implying it did.
+    return json({ ok: true, deleted, note: "Deleted from AIME. Mail in an external account (Gmail) is not deleted there." });
   }
   if (p === "/api/mail/read" && request.method === "POST") {
     const b = await body(); if (!b) return json({ error: "bad json" }, 400);
