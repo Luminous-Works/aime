@@ -12513,6 +12513,7 @@
       "aime-server/scripts/gmail-stdio-bridge.mjs": "aime-server/scripts/gmail-stdio-bridge.mjs",
       "aime-server/scripts/import-obsidian.mjs": "aime-server/scripts/import-obsidian.mjs",
       "aime-server/scripts/install-sweep-task.ps1": "aime-server/scripts/install-sweep-task.ps1",
+      "aime-server/scripts/paypal-plans.mjs": "aime-server/scripts/paypal-plans.mjs",
       "aime-server/scripts/serve-site.mjs": "aime-server/scripts/serve-site.mjs",
       "aime-server/src/chat.js": "aime-server/src/chat.js",
       "aime-server/src/connectors.js": "aime-server/src/connectors.js",

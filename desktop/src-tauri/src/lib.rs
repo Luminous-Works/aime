@@ -1124,8 +1124,8 @@ fn open_dashboard_window(app: AppHandle, url: Option<String>, localhost_plugin: 
 
 /// The work behind open_dashboard_window, callable from the tray and at startup.
 fn open_dashboard(app: &AppHandle, url: Option<&str>, localhost_port: Option<u16>) -> Result<String, String> {
-    // Give a server this app just started up to 25 s to answer before the
-    // window loads it: loading early leaves the window on an error page.
+    // Give a server this app just started up to SERVER_SETTLE to answer before
+    // the window loads it: loading early leaves the window on an error page.
     {
         let saved = app.state::<AppState>().server.lock().map(|s| s.clone()).unwrap_or_default();
         let want = normalize_url(url.unwrap_or(&saved.url));
