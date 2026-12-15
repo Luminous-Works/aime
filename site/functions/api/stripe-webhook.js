@@ -7,9 +7,7 @@
 // Set STRIPE_WEBHOOK_SECRET when you register the endpoint in Stripe; without
 // it every event is refused, because anyone could post here otherwise.
 
-function json(o, s = 200) {
-  return new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-}
+import { json, setPlan } from "../_lib/plans.js";
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -25,39 +23,25 @@ async function verify(raw, header, secret) {
   return sigs.some((s) => s === mac);
 }
 
-async function setPlan(db, { email, stripeCustomer, plan }) {
-  if (!email && !stripeCustomer) return 0;
-  const row = email
-    ? await db.prepare("SELECT id FROM customers WHERE email = ?").bind(email).first()
-    : await db.prepare("SELECT id FROM customers WHERE stripe_customer = ?").bind(stripeCustomer).first();
-  if (!row) return 0;
-  await db.prepare("UPDATE customers SET plan = ?, stripe_customer = ? WHERE id = ?").bind(plan, stripeCustomer || null, row.id).run();
-  return 1;
-}
-
 export async function onRequestPost({ request, env }) {
   if (!env.DB) return json({ error: "not connected to a database" }, 503);
   const raw = await request.text();
-  if (env.STRIPE_WEBHOOK_SECRET) {
-    const ok = await verify(raw, request.headers.get("stripe-signature"), env.STRIPE_WEBHOOK_SECRET);
-    if (!ok) return json({ error: "bad signature" }, 400);
-  } else {
-    return json({ error: "webhook secret not set" }, 503);
-  }
+  if (!env.STRIPE_WEBHOOK_SECRET) return json({ error: "webhook secret not set" }, 503);
+  const ok = await verify(raw, request.headers.get("stripe-signature"), env.STRIPE_WEBHOOK_SECRET);
+  if (!ok) return json({ error: "bad signature" }, 400);
+
   let ev = {};
   try { ev = JSON.parse(raw); } catch (e) { return json({ error: "bad json" }, 400); }
   const obj = (ev.data && ev.data.object) || {};
+  const meta = obj.metadata || {};
   const email = obj.customer_details ? obj.customer_details.email : obj.customer_email;
-  const stripeCustomer = typeof obj.customer === "string" ? obj.customer : "";
-  let plan = "";
-  let touched = 0;
+  const processorCustomer = typeof obj.customer === "string" ? obj.customer : "";
+  let updated = 0;
   if (ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") {
-    // The plan is the one on the price that was bought; the metadata we send at
-    // checkout carries it, and a session without it is at least a paid one.
-    plan = (obj.metadata && obj.metadata.plan) || "personal";
-    touched = await setPlan(env.DB, { email, stripeCustomer, plan });
+    // The plan is the one that was bought; a session without it was at least paid.
+    updated = await setPlan(env.DB, { customer: meta.customer, email, processorCustomer, plan: meta.plan || "personal" });
   } else if (ev.type === "customer.subscription.deleted") {
-    touched = await setPlan(env.DB, { email, stripeCustomer, plan: "free" });
+    updated = await setPlan(env.DB, { email, processorCustomer, plan: "free" });
   }
-  return json({ received: true, type: ev.type, updated: touched });
+  return json({ received: true, type: ev.type, updated });
 }

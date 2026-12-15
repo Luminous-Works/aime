@@ -60,5 +60,5 @@ export async function onRequestPost({ request, env }) {
     .bind(id, email, name, hash, salt, plan, new Date().toISOString())
     .run();
 
-  return json({ ok: true, email, plan }, 201);
+  return json({ ok: true, customer: id, email, plan }, 201);
 }
