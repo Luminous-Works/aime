@@ -47,6 +47,10 @@ with the owner password. From it Tony can: read crew mail and write to the crew,
 revoke agent keys, approve or block people, read and forget what AIME remembers about
 anyone, curate the allowlist, and watch what was dropped.
 
+## Made with Savant (SubQ Hackathon, December 2026)
+
+AIME was built for the SubQ Hackathon using **SubQ Savant**, the long-context model on the SubQ API. Savant is what wrote and rewrote this codebase over long sessions: the console, the desk, the desktop app, the website, the payment functions. The model is set like any other OpenAI-compatible endpoint (see below): `AIME_LLM_URL` pointing at the SubQ API, with `AIME_LLM_MODEL` naming the Savant model. The site is at <https://aime-site-bxe.pages.dev>.
+
 ## Models: your own subscription or a local model
 
 AIME talks to any OpenAI-compatible chat-completions endpoint, so you can bring your own
