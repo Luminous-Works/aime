@@ -17,6 +17,7 @@ import { parseFacts, rememberFacts, listFacts, renderFacts, EXTRACT_PROMPT } fro
 import { servePeople } from "./people.js";
 import { serveMcp, listServers, scopedTools, runTool, resultText } from "./mcp.js";
 import { CONNECTORS } from "./connectors-catalog.js";
+import { TEMPLATES } from "./templates.js";
 import { serveInboxes } from "./inboxes.js";
 import { serveDesk, ensureDesk, sweepLabels } from "./desk.js";
 import { renderManual } from "./manual.js";
@@ -386,6 +387,11 @@ export default {
  if (url.pathname === "/api/mcp/catalog" && request.method === "GET") {
    if (!who || who.role !== "owner") return new Response(JSON.stringify({ error: "owner only" }), { status: 403, headers: { "content-type": "application/json" } });
    return new Response(JSON.stringify(CONNECTORS), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+ }
+ // The letter templates the console offers in compose (src/templates.js).
+ if (url.pathname === "/api/templates" && request.method === "GET") {
+   if (!who) return new Response(JSON.stringify({ error: "sign in" }), { status: 401, headers: { "content-type": "application/json" } });
+   return new Response(JSON.stringify(TEMPLATES), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
  }
  return serveMcp(request, env, url, who);
       // Inboxes: an agent sees only its own mailbox; accounts are owner-managed.
