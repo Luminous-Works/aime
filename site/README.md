@@ -61,14 +61,14 @@ Locally the same names go in a `.dev.vars` file at the repo root (git ignores it
 | Name | Secret? | From |
 |---|---|---|
 | `STRIPE_SECRET_KEY` | yes | Stripe -> Developers -> API keys (use the test key `sk_test_...` first) |
-| `STRIPE_PRICE_PERSONAL` | no | Stripe -> Products -> a 0/month recurring price |
-| `STRIPE_PRICE_EXECUTIVE` | no | Stripe -> Products -> a 0/month recurring price |
+| `STRIPE_PRICE_PERSONAL` | no | Stripe -> Products -> a $10/month recurring price |
+| `STRIPE_PRICE_EXECUTIVE` | no | Stripe -> Products -> a $10/month recurring price |
 | `STRIPE_WEBHOOK_SECRET` | yes | Stripe -> Developers -> Webhooks -> the endpoint's signing secret |
 | `PAYPAL_CLIENT_ID` | no | PayPal developer -> Apps & Credentials -> your app |
 | `PAYPAL_CLIENT_SECRET` | yes | the same app (the Secret beside the client id) |
 | `PAYPAL_ENV` | no | `sandbox` while testing, `live` when real |
-| `PAYPAL_PLAN_PERSONAL` | no | PayPal -> a 0/month subscription plan's id (`P-...`) |
-| `PAYPAL_PLAN_EXECUTIVE` | no | the 0/month plan's id |
+| `PAYPAL_PLAN_PERSONAL` | no | PayPal -> a $10/month subscription plan's id (`P-...`) |
+| `PAYPAL_PLAN_EXECUTIVE` | no | the $20/month plan's id |
 | `PAYPAL_WEBHOOK_ID` | yes | PayPal -> the webhook you add for the site |
 
 ### Webhooks
