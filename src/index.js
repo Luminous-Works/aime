@@ -383,17 +383,14 @@ export default {
       if (url.pathname.startsWith("/api/chat/")) return serveChat(request, env, url, who, ctx, agents);
       // MCP is scoped per agent, so it is served before the owner-only gate below:
       // an agent may list and call only the servers its scope allows.
-      if (url.pathname.startsWith("/api/mcp/")) // What Mission Control offers as one-click connectors (src/connectors-catalog.js).
- if (url.pathname === "/api/mcp/catalog" && request.method === "GET") {
-   if (!who || who.role !== "owner") return new Response(JSON.stringify({ error: "owner only" }), { status: 403, headers: { "content-type": "application/json" } });
-   return new Response(JSON.stringify(CONNECTORS), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
- }
- // The letter templates the console offers in compose (src/templates.js).
- if (url.pathname === "/api/templates" && request.method === "GET") {
-   if (!who) return new Response(JSON.stringify({ error: "sign in" }), { status: 401, headers: { "content-type": "application/json" } });
-   return new Response(JSON.stringify(TEMPLATES), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
- }
- return serveMcp(request, env, url, who);
+      if (url.pathname.startsWith("/api/mcp/")) {
+        // What Mission Control offers as one-click connectors (src/connectors-catalog.js).
+        if (url.pathname === "/api/mcp/catalog" && request.method === "GET") {
+          if (!who || who.role !== "owner") return new Response(JSON.stringify({ error: "owner only" }), { status: 403, headers: { "content-type": "application/json" } });
+          return new Response(JSON.stringify(CONNECTORS), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+        }
+        return serveMcp(request, env, url, who);
+      }
       // Inboxes: an agent sees only its own mailbox; accounts are owner-managed.
       if (url.pathname.startsWith("/api/inboxes")) {
         const me = who.role === "owner" ? "owner" : who.name || "";
@@ -401,6 +398,11 @@ export default {
         return serveInboxes(request, env, url, who, agents, (c) => runTool(env.DB, env, { agent: me, server: c.server, tool: c.tool, args: c.args }));
       }
       // The desk: Inbox/Triage/Daily Brief over every inbox, colour labels, address book.
+ // The letter templates the console offers in compose (src/templates.js).
+ if (url.pathname === "/api/templates" && request.method === "GET") {
+   if (!who) return new Response(JSON.stringify({ error: "sign in" }), { status: 401, headers: { "content-type": "application/json" } });
+   return new Response(JSON.stringify(TEMPLATES), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+ }
       if (url.pathname.startsWith("/api/desk")) {
         const me = who.role === "owner" ? "owner" : who.name || "";
         return serveDesk(request, env, url, who, agents, (c) => runTool(env.DB, env, { agent: me, server: c.server, tool: c.tool, args: c.args }));
