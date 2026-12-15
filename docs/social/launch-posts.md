@@ -37,7 +37,9 @@ It runs on your machine as a desktop app, or as a hosted address from $10 a mont
 
 Windows installer + the source: https://github.com/Luminous-Works/aime
 
-Made by one person, Luminous Works. https://aime-site-bxe.pages.dev
+Made by one person, Luminous Works, with SubQ Savant. https://aime-site-bxe.pages.dev
+
+Built with @subquadratic Savant for #BuiltWithSavant #contest · Repo: https://github.com/Luminous-Works/aime
 
 ## LinkedIn
 
