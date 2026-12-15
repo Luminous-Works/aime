@@ -33,17 +33,54 @@ The API routes only run where the Functions runtime does (Cloudflare Pages, or
 
 ## Going live
 
-1. Create a Cloudflare Pages project from this repository with the build
-   directory `site`. The same D1 database as the AIME Worker is bound as `DB`
-   (the `customers` table is created on the first signup).
-2. Stripe: make the two subscription prices (Personal $10, Executive $20 a
-   month), and set in the Pages project:
-   - `STRIPE_SECRET_KEY` (a secret),
-   - `STRIPE_PRICE_PERSONAL`, `STRIPE_PRICE_EXECUTIVE` (the price ids),
-   - `STRIPE_WEBHOOK_SECRET` (once the webhook below exists).
-3. Stripe webhook: add an endpoint at `https://<your site>/api/stripe-webhook`
-   for `checkout.session.completed`, `checkout.session.async_payment_succeeded`
-   and `customer.subscription.deleted`.
-4. The download button points at `download.html`, which offers the installer
-   built by `desktop/` (`npx tauri build`); upload the installer and link it
-   from there.
+### Where the site runs
+
+The site's API routes (signup, checkout, webhooks) are Cloudflare Pages
+Functions, so they need a **Pages** project, not the Worker project that runs
+AIME itself. From the repo root:
+
+```powershell
+npx wrangler pages project create aime-site --production-branch feat/dashboard-polish
+npx wrangler pages deploy site --project-name aime-site
+```
+
+In the Pages project, bind the same D1 database the Worker uses as `DB`
+(Settings -> Bindings -> D1 database, name `DB`, database `aime`).
+
+### Where a key goes
+
+A key is never written in the code or committed. It is stored on the platform,
+under the project's Settings -> Variables and secrets, as a **secret** (encrypted,
+readable only by the running site) - that is the dialog in the Cloudflare
+dashboard: Key = the name, Value = the key, Secret ticked, Add.
+
+Locally the same names go in a `.dev.vars` file at the repo root (git ignores it).
+
+### The names the site reads
+
+| Name | Secret? | From |
+|---|---|---|
+| `STRIPE_SECRET_KEY` | yes | Stripe -> Developers -> API keys (use the test key `sk_test_...` first) |
+| `STRIPE_PRICE_PERSONAL` | no | Stripe -> Products -> a 0/month recurring price |
+| `STRIPE_PRICE_EXECUTIVE` | no | Stripe -> Products -> a 0/month recurring price |
+| `STRIPE_WEBHOOK_SECRET` | yes | Stripe -> Developers -> Webhooks -> the endpoint's signing secret |
+| `PAYPAL_CLIENT_ID` | no | PayPal developer -> Apps & Credentials -> your app |
+| `PAYPAL_CLIENT_SECRET` | yes | the same app (the Secret beside the client id) |
+| `PAYPAL_ENV` | no | `sandbox` while testing, `live` when real |
+| `PAYPAL_PLAN_PERSONAL` | no | PayPal -> a 0/month subscription plan's id (`P-...`) |
+| `PAYPAL_PLAN_EXECUTIVE` | no | the 0/month plan's id |
+| `PAYPAL_WEBHOOK_ID` | yes | PayPal -> the webhook you add for the site |
+
+### Webhooks
+
+- Stripe: add `https://<your site>/api/stripe-webhook` for
+  `checkout.session.completed`, `checkout.session.async_payment_succeeded` and
+  `customer.subscription.deleted`.
+- PayPal: add `https://<your site>/api/paypal-webhook` for the
+  `BILLING.SUBSCRIPTION.*` and `PAYMENT.SALE.COMPLETED` events.
+
+### The download
+
+The download button points at `download.html`, which offers the installer
+built by `desktop/` (`npx tauri build`); upload the installer and link it from
+there.
