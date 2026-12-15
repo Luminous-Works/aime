@@ -1435,6 +1435,12 @@ pub fn run() {
             // sign-in too, since sign-in is when the Run key launches it. This is
             // what makes turning the computer on enough.
             if run_local {
+                // A trace for the log: which folder AIME comes from, and what
+                // server_dir decided. A start that silently picks the wrong
+                // folder is the hardest kind to explain.
+                if std::env::var_os("AIME_SERVER_FOREGROUND").is_some() {
+                    eprintln!("aime-desktop: server_dir={:?}", server_dir());
+                }
                 let saved = {
                     let state = handle.state::<AppState>();
                     state.server.lock().map(|s| s.clone()).unwrap_or_default()
