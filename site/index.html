@@ -70,7 +70,7 @@
   .btn.ghost { background: transparent; color: var(--text); }
 
   /* hero */
-  .hero { display: grid; grid-template-columns: 1.05fr .95fr; gap: 46px; align-items: center; padding: 74px 0 60px; }
+  .hero { display: grid; grid-template-columns: 1.05fr .95fr; gap: 56px; align-items: center; padding: 96px 0 84px; }
   @media (max-width: 980px) { .hero { grid-template-columns: 1fr; padding: 44px 0 30px; } }
   .kicker { font: 700 12.5px var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--gold); margin-bottom: 16px; }
   h1 { font: 600 62px/1.02 var(--head); letter-spacing: -.01em; margin: 0 0 20px; }
@@ -93,16 +93,16 @@
   .shotFrame img, .shotFrame video { display: block; width: 100%; height: auto; }
 
   /* the three moves */
-  section { padding: 64px 0; }
-  .secHead { margin-bottom: 34px; }
+  section { padding: 108px 0; }
+  .secHead { margin-bottom: 54px; }
   .secHead h2 { font: 600 40px/1.1 var(--head); margin: 0 0 8px; }
-  .secHead p { color: var(--dim); margin: 0; max-width: 640px; }
-  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .secHead p { color: var(--dim); margin: 0; max-width: 680px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; }
   @media (max-width: 900px) { .cards { grid-template-columns: 1fr; } }
-  .card { border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(180deg, var(--bg1), rgba(6,13,20,.4)); padding: 24px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(180deg, var(--bg1), rgba(6,13,20,.4)); padding: 34px 30px; min-height: 250px; }
   .card .n { font: 700 12px var(--mono); letter-spacing: .2em; color: var(--gold); }
-  .card h3 { font: 600 26px var(--head); margin: 10px 0 8px; }
-  .card p { color: var(--dim); margin: 0; font-size: 17.5px; }
+  .card h3 { font: 600 28px var(--head); margin: 14px 0 12px; }
+  .card p { color: var(--dim); margin: 0; font-size: 18px; line-height: 1.6; }
 
   /* inbox before / after */
   .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
@@ -189,7 +189,8 @@
       <a href="#how" class="hideSm">How it works</a>
       <a href="#pricing">Pricing</a>
       <a href="#download" class="hideSm">Download</a>
-      <a class="btn primary" href="#pricing" style="margin-left:8px">Get AIME</a>
+      <a href="join.html" class="hideSm">Log in</a>
+      <a class="btn primary" href="join.html" style="margin-left:8px">Get started</a>
     </nav>
   </div>
 </header>
