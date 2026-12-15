@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy · AIME</title>
+<style>
+  :root { color-scheme: dark; --bg: #020609; --bg2: #0b1825; --line2: rgba(46,204,113,.35); --green: #2ECC71; --gold: #e8b84b; --text: #e6eef7; --dim: #8fa8ba; --muted: #4a6577; --mono: 'JetBrains Mono', 'Courier New', monospace; --head: 'Rajdhani', 'Arial Narrow', sans-serif; --body: 'Crimson Text', Georgia, serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 19px/1.6 var(--body); background-image: radial-gradient(1000px 560px at 80% -10%, var(--bg2) 0%, transparent 60%); }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 28px; }
+  header.top { border-bottom: 1px solid var(--line2); background: rgba(6,13,20,.85); position: sticky; top: 0; backdrop-filter: blur(10px); }
+  .bar { display: flex; align-items: center; gap: 12px; height: 62px; max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+  .brand img { width: 26px; height: 26px; }
+  .brand b { font: 700 24px var(--head); letter-spacing: .14em; color: var(--green); }
+  .brand span { font: 500 11.5px var(--mono); letter-spacing: .16em; color: var(--dim); text-transform: uppercase; }
+  .bar nav { margin-left: auto; display: flex; gap: 14px; }
+  .bar nav a { font: 600 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); text-decoration: none; }
+  .bar nav a:hover { color: var(--text); }
+  main { padding: 52px 0 80px; }
+  h1 { font: 600 46px/1.05 var(--head); margin: 0 0 6px; }
+  .stamp { font: 12.5px var(--mono); color: var(--muted); margin-bottom: 34px; letter-spacing: .04em; }
+  h2 { font: 600 27px/1.15 var(--head); margin: 34px 0 8px; color: var(--green); }
+  p { color: #cdd9e4; margin: 0 0 13px; }
+  ul { color: #cdd9e4; margin: 0 0 13px; padding-left: 22px; }
+  li { margin-bottom: 5px; }
+  a { color: var(--green); }
+  .short { border: 1px solid var(--line2); border-left: 3px solid var(--gold); border-radius: 8px; padding: 14px 18px; background: rgba(232,184,75,.05); margin: 0 0 26px; }
+  .short b { color: var(--gold); font: 700 12px var(--mono); letter-spacing: .16em; text-transform: uppercase; display: block; margin-bottom: 4px; }
+  .short p { margin: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 0 0 16px; font-size: 17px; }
+  th { text-align: left; font: 700 11.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); padding: 8px 10px; border-bottom: 1px solid var(--line2); }
+  td { padding: 9px 10px; border-bottom: 1px solid rgba(255,255,255,.05); color: #cdd9e4; vertical-align: top; }
+  footer { border-top: 1px solid var(--line2); padding: 28px 0 50px; }
+  footer .row { display: flex; flex-wrap: wrap; gap: 20px; max-width: 860px; margin: 0 auto; padding: 0 28px; }
+  footer a { font: 12px var(--mono); color: var(--dim); text-decoration: none; }
+  footer .sm { margin-left: auto; font: 11.5px var(--mono); color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top"><div class="bar">
+  <a class="brand" href="index.html"><img src="assets/aime-icon.png" alt=""><b>AIME</b><span>by Luminous Works</span></a>
+  <nav><a href="index.html">Home</a><a href="index.html#pricing">Pricing</a><a href="terms.html">Terms</a></nav>
+</div></header>
+<main><div class="wrap">
+  <h1>Privacy Policy</h1>
+  <div class="stamp">Luminous Works LLC · last updated 14 December 2026</div>
+
+  <div class="short"><b>What this says, in short</b>
+  <p>Your mail is yours. On the desktop app it lives in AIME's database on your computer. We collect only what a purchase needs (your account details), and we never sell your data or train AI models on your mail.</p></div>
+
+  <h2>1. Where your mail lives</h2>
+  <p>AIME Desktop runs AIME on your own computer. Your mail, the people AIME remembers, and its settings are stored in a local database on that machine. They are not uploaded to us. If you run AIME on a server you control (self-hosted or on Cloudflare), the data lives there, under your account with that provider.</p>
+
+  <h2>2. What leaves your machine, and when</h2>
+  <p>AIME does its work by talking to the services you set up. Nothing goes out unless it is needed for that work:</p>
+  <table>
+    <tr><th>What</th><th>Where it goes</th><th>Why</th></tr>
+    <tr><td>The text of a message AIME is answering</td><td>Your configured AI model (Workers AI, or the OpenAI-compatible provider you chose)</td><td>To write the reply or extract what to remember</td></tr>
+    <tr><td>Your mail</td><td>Your mail provider (e.g. Gmail) and the mail servers of the people you write to</td><td>To read and send mail</td></tr>
+    <tr><td>Account details when you buy a plan</td><td>Stripe, our payment processor</td><td>To take the payment and keep your subscription</td></tr>
+  </table>
+  <p>We do not operate a copy of your mailbox. When you use a paid plan hosted by us, the same table applies to the server running your AIME.</p>
+
+  <h2>3. What we collect on this website and for accounts</h2>
+  <ul>
+    <li><b>Account details:</b> the email address and name you give us when you sign up, and what plan you are on.</li>
+    <li><b>Payment details:</b> handled by Stripe. We receive a confirmation and the last four digits, never your card number.</li>
+    <li><b>Support mail:</b> what you write to us, kept so we can answer it.</li>
+    <li><b>Basic server logs:</b> the pages and requests the site receives, kept for security and to fix problems.</li>
+  </ul>
+  <p>We do not use advertising trackers on this site, and we do not sell or share personal information for advertising.</p>
+
+  <h2>4. Cookies</h2>
+  <p>The site keeps only what it needs: a session cookie when you sign in, and Stripe's cookies during checkout. There are no marketing cookies.</p>
+
+  <h2>5. How long we keep things</h2>
+  <p>Account details last as long as your account, and are deleted within 30 days of you closing it (records a payment requires, like invoices, are kept as tax law requires). Support mail is kept for two years. Server logs are kept about 30 days.</p>
+
+  <h2>6. Your choices</h2>
+  <p>You can ask us to see, correct, export or delete what we hold about you by writing to <a href="mailto:owner@luminousworksllc.com">owner@luminousworksllc.com</a>. We answer within 30 days. If you are in California, the EU or the UK, the rights your law gives you (to know, delete, correct, port, and to object to processing) are the same list, and we honour them.</p>
+
+  <h2>7. Security</h2>
+  <p>Passwords are stored as hashes, card handling is left to Stripe, and traffic to the site uses HTTPS. No system is perfect; if a breach ever affects you, we tell you.
+
+  <h2>8. Children</h2>
+  <p>AIME is a product for adults running their own mail. We do not knowingly collect information from anyone under 13, and if we learn we have, we delete it.</p>
+
+  <h2>9. Changes</h2>
+  <p>If this policy changes, the date at the top changes, and we email account holders when the change matters.</p>
+
+  <h2>10. Contact</h2>
+  <p>Luminous Works LLC, a Wisconsin limited liability company (WI LLC ID L088081)<br>2800 E. Enterprise Ave Ste 333, Appleton, WI 54913, United States<br><a href="mailto:owner@luminousworksllc.com">owner@luminousworksllc.com</a></p>
+</div></main>
+<footer><div class="row">
+  <a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="eula.html">Licence</a><a href="refunds.html">Refunds</a><a href="index.html">AIME</a>
+  <span class="sm">© 2026 Luminous Works LLC</span>
+</div></footer>
+</body>
+</html>

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create your AIME account</title>
+<meta name="description" content="Make your AIME account, then pick a plan. Personal $10 a month, Executive $20 a month, or self-host free.">
+<link rel="icon" href="assets/aime-icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; --bg: #020609; --bg1: #060d14; --bg2: #0b1825; --line: rgba(46,204,113,.16); --line2: rgba(46,204,113,.35); --green: #2ECC71; --greend: rgba(46,204,113,.12); --gold: #e8b84b; --red: #ff4d3d; --text: #e6eef7; --dim: #8fa8ba; --muted: #4a6577; --mono: 'JetBrains Mono', 'Courier New', monospace; --head: 'Rajdhani', 'Arial Narrow', sans-serif; --body: 'Crimson Text', Georgia, serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 19px/1.55 var(--body); background-image: radial-gradient(1100px 620px at 75% -10%, var(--bg2) 0%, transparent 60%); display: flex; flex-direction: column; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; width: 100%; }
+  header.top { border-bottom: 1px solid var(--line2); background: rgba(6,13,20,.82); backdrop-filter: blur(10px); }
+  .bar { display: flex; align-items: center; gap: 12px; height: 66px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+  .brand img { width: 30px; height: 30px; }
+  .brand b { font: 700 26px var(--head); letter-spacing: .14em; color: var(--green); text-shadow: 0 0 14px rgba(46,204,113,.55); }
+  .brand span { font: 500 12px var(--mono); letter-spacing: .16em; color: var(--dim); text-transform: uppercase; }
+  .bar nav { margin-left: auto; display: flex; gap: 16px; }
+  .bar nav a { font: 600 12.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); text-decoration: none; }
+  main { flex: 1; display: grid; place-items: center; padding: 48px 0 64px; }
+  .sheet { width: 100%; max-width: 560px; border: 1px solid var(--line2); border-radius: 14px; background: linear-gradient(180deg, var(--bg1), rgba(6,13,20,.5)); padding: 34px 34px 30px; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .kicker { font: 700 12px var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--gold); margin-bottom: 12px; }
+  h1 { font: 600 44px/1.05 var(--head); margin: 0 0 6px; }
+  h1 b { color: var(--green); }
+  .sub { color: var(--dim); margin: 0 0 26px; }
+  label { display: block; font: 700 11.5px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 0 0 6px; }
+  input { width: 100%; font: 16px var(--mono); color: var(--text); background: #03080d; border: 1px solid var(--line2); border-radius: 8px; padding: 12px 14px; outline: none; }
+  input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(46,204,113,.15); }
+  .field { margin-bottom: 16px; }
+  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .plans label { display: block; margin: 0; text-transform: none; letter-spacing: 0; cursor: pointer; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--bg1); font: 600 22px var(--head); color: var(--text); }
+  .plans label small { display: block; font: 10.5px var(--mono); color: var(--muted); margin-top: 2px; letter-spacing: .02em; }
+  .plans input { position: absolute; opacity: 0; pointer-events: none; }
+  .plans label:has(input:checked) { border-color: var(--green); background: var(--greend); box-shadow: 0 0 0 1px rgba(46,204,113,.3); }
+  .plans label:has(input:checked) small { color: var(--green); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; width: 100%; font: 700 14px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 13px 20px; border-radius: 8px; border: 1px solid var(--green); background: var(--green); color: #03170b; cursor: pointer; margin-top: 6px; }
+  .btn[disabled] { opacity: .6; cursor: wait; }
+  .btn.ghost { background: transparent; border-color: var(--line2); color: var(--text); margin-top: 10px; }
+  #note { min-height: 20px; font: 13px var(--mono); color: var(--gold); margin-top: 14px; }
+  #note.bad { color: var(--red); }
+  .fine { font: 12px var(--mono); color: var(--muted); margin-top: 18px; text-align: center; }
+  .fine a { color: var(--dim); }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <a class="brand" href="index.html"><img src="assets/aime-icon.png" alt=""><b>AIME</b><span>by Luminous Works</span></a>
+  <nav><a href="index.html">Home</a><a href="index.html#pricing">Pricing</a></nav>
+</div></header>
+
+<main>
+  <div class="wrap" style="display:grid;place-items:center">
+    <div class="sheet">
+      <div class="kicker">Step 1 of 2 · your account</div>
+      <h1>Make your <b>AIME</b> account</h1>
+      <p class="sub">One account for your address, your plan and this website.</p>
+      <form id="joinForm" novalidate>
+        <div class="field"><label for="name">Your name</label><input id="name" autocomplete="name" placeholder="Tony Cunningham"></div>
+        <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="you@yourdomain.com"></div>
+        <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="new-password" placeholder="at least 8 characters"></div>
+        <div class="field"><label>Plan</label>
+          <div class="plans">
+            <label><input type="radio" name="plan" value="personal" checked>Personal<small>$10 / month</small></label>
+            <label><input type="radio" name="plan" value="executive">Executive<small>$20 / month</small></label>
+            <label><input type="radio" name="plan" value="free">Self-host<small>free</small></label>
+          </div>
+        </div>
+        <button class="btn" id="go" type="submit">Create account and continue</button>
+        <div id="note" role="status"></div>
+      </form>
+      <div class="fine">Already have one? Sign in on the AIME you use, or write to <a href="mailto:owner@luminousworksllc.com">owner@luminousworksllc.com</a>.</div>
+    </div>
+  </div>
+</main>
+
+<script>
+  // The plan picked here decides what checkout charges for; a pricing button
+  // arrives as join.html?plan=executive and preselects it.
+  const $ = (id) => document.getElementById(id);
+  const wanted = new URLSearchParams(location.search).get('plan');
+  const preset = wanted && document.querySelector('input[name=plan][value="' + wanted + '"]');
+  if (preset) preset.checked = true;
+  const note = (t, bad) => { const n = $('note'); n.textContent = t; n.className = bad ? 'bad' : ''; };
+  $('joinForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('go');
+    const plan = (document.querySelector('input[name=plan]:checked') || {}).value || 'personal';
+    btn.disabled = true;
+    note('Making your account...');
+    try {
+      const r = await fetch('/api/signup', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: $('name').value, email: $('email').value, password: $('password').value, plan }),
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) { note(out.error || 'Could not make the account (' + r.status + ').', true); btn.disabled = false; return; }
+      if (plan === 'free') { location.href = 'download.html'; return; }
+      note('Account made. Opening checkout...');
+      const c = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ plan, email: $('email').value }),
+      });
+      const pay = await c.json().catch(() => ({}));
+      if (c.ok && pay.url) { location.href = pay.url; return; }
+      note(pay.error || 'Checkout is not available right now.', true);
+    } catch (err) {
+      note(String(err), true);
+    }
+    btn.disabled = false;
+  });
+</script>
+</body>
+</html>

@@ -6,9 +6,10 @@
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
-    "build": "tauri build",
+    "build": "node scripts/stage-server.mjs && tauri build",
     "icons": "node scripts/make-icons.mjs",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "stage-server": "node scripts/stage-server.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",

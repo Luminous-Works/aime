@@ -236,9 +236,17 @@ fn first_run_default(app: &AppHandle, server: &mut Server) {
     if server.url.is_empty() {
         server.url = format!("http://127.0.0.1:{DEFAULT_LOCAL_PORT}");
     }
-    server.server_local = server_dir()
-        .map(|d| d.join("aime-server").exists() || d.parent().map(|p| p.join("aime-server").exists()).unwrap_or(false))
+    // server_dir() may have chosen a project folder that sits next to the
+    // bundled server rather than the bundled one itself, so the install's own
+    // aime-server is checked directly, not only through the chosen parent.
+    let bundled = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.join("aime-server").exists()))
         .unwrap_or(false);
+    server.server_local = bundled
+        || server_dir()
+            .map(|d| d.join("aime-server").exists() || d.parent().map(|p| p.join("aime-server").exists()).unwrap_or(false))
+            .unwrap_or(false);
 }
 
 /// Signing in to the AIME on this computer should need nothing typed: its

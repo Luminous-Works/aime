@@ -26,7 +26,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "category": "Productivity",
     "shortDescription": "Your AIME mail assistant, in a native window.",
     "longDescription": "AIME Desktop wraps your AIME server's dashboard in a native window with a tray icon and notifications for new mail.",
@@ -40,7 +42,15 @@
     "resources": {
       "../legal/EULA.md": "legal/EULA.md",
       "../legal/EULA.txt": "legal/EULA.txt",
-      "../legal/eula.html": "legal/eula.html"
+      "../legal/eula.html": "legal/eula.html",
+      "aime-server/src": "aime-server/src",
+      "aime-server/scripts": "aime-server/scripts",
+      "aime-server/node_modules": "aime-server/node_modules",
+      "aime-server/wrangler.jsonc": "aime-server/wrangler.jsonc",
+      "aime-server/package.json": "aime-server/package.json",
+      "aime-server/package-lock.json": "aime-server/package-lock.json",
+      "aime-server/schema.sql": "aime-server/schema.sql",
+      "aime-server/STAGED.txt": "aime-server/STAGED.txt"
     },
     "windows": {
       "nsis": {
