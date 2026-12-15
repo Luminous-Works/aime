@@ -134,6 +134,26 @@
   .demo { display: grid; grid-template-columns: 1.1fr .9fr; gap: 34px; align-items: center; }
   @media (max-width: 900px) { .demo { grid-template-columns: 1fr; } }
 
+  /* a product band: text on one side, a real picture of the thing on the other */
+  .band { display: grid; grid-template-columns: 1fr 1fr; gap: 46px; align-items: center; border: 1px solid var(--line); border-radius: 18px; padding: 46px; background: linear-gradient(150deg, var(--bg1), rgba(11,24,37,.45)); }
+  @media (max-width: 900px) { .band { grid-template-columns: 1fr; padding: 30px; } }
+  .badge { display: inline-flex; align-items: center; gap: 8px; font: 700 11.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--green); border: 1px solid var(--line2); border-radius: 20px; padding: 5px 12px; margin-bottom: 16px; }
+  .badge .bic { color: var(--gold); }
+  .band h2 { font: 600 38px/1.12 var(--head); margin: 0 0 12px; }
+  .band p { color: var(--dim); margin: 0 0 22px; max-width: 560px; }
+  .miniMail { border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; background: var(--bg1); box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+  .miniMail .mm { display: flex; align-items: baseline; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--bg2); }
+  .miniMail .mm b { font: 600 20px var(--head); color: var(--green); }
+  .miniMail .mm i { font: 11.5px var(--mono); color: var(--muted); font-style: normal; margin-left: auto; }
+  .miniMail .mm .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .mmRow { display: flex; gap: 10px; align-items: center; padding: 11px 16px; border-bottom: 1px solid rgba(255,255,255,.04); font: 13px var(--mono); color: var(--text); }
+  .mmRow span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mmRow .chip { flex: none; font: 700 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--line2); color: var(--green); }
+  .mmRow .chip.u { color: var(--red); border-color: rgba(255,77,61,.4); }
+  .mmRow .chip.i { color: var(--gold); border-color: rgba(232,184,75,.4); }
+  .mmRow.dim { opacity: .5; }
+  .mmFoot { padding: 11px 16px; font: 11.5px var(--mono); color: var(--muted); }
+
   /* pricing */
   .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: stretch; }
   @media (max-width: 980px) { .plans { grid-template-columns: 1fr; } }
@@ -291,6 +311,32 @@
         <h2 style="font:600 40px/1.1 var(--head); margin:0 0 12px">The real app, running.</h2>
         <p style="color:var(--dim); margin:0 0 20px">Chat with the crew, read mail, watch the desk decide. This is AIME working locally with a handful of mailboxes, not a mockup.</p>
         <a class="btn" href="#download">Try it on your machine</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="plans">
+    <div class="wrap">
+      <div class="band">
+        <div class="bandText">
+          <div class="badge"><span class="bic">✦</span> AIME Hosted</div>
+          <h2>An address that answers, without running anything yourself.</h2>
+          <p>Personal puts one AIME address - yours - on our server: the gate, the memory of who you write to, and the Mission Control dashboard. Executive adds your company domain, mailboxes for your agents, scoped keys and full history. Self-hosting it yourself stays free.</p>
+          <div class="ctaRow">
+            <a class="btn primary" href="join.html?plan=personal">Get AIME from $10 a month</a>
+            <a class="btn ghost" href="#pricing">Compare the plans</a>
+          </div>
+        </div>
+        <div class="bandArt">
+          <div class="miniMail">
+            <div class="mm"><span class="dot"></span><b>amy@yourname</b><i>your address</i></div>
+            <div class="mmRow"><span class="chip u">urgent</span><span>Bank Alerts: a payment of ,240.00</span></div>
+            <div class="mmRow"><span class="chip i">important</span><span>Priya Nair: Re: the invoice question</span></div>
+            <div class="mmRow"><span class="chip">held</span><span>Stranger Okafor: awaiting your yes</span></div>
+            <div class="mmRow dim"><span class="chip">later</span><span>newsletter: this week in shipping</span></div>
+            <div class="mmFoot">answered · filed · or waiting for you</div>
+          </div>
+        </div>
       </div>
     </div>
   </section>
