@@ -39,6 +39,7 @@ const POLL_SECS: u64 = 60;
 /// claim it (seen here: 8138-9269 excluded, bind refused with error 10013).
 const DEFAULT_LOCAL_PORT: u16 = 7928;
 /// How long the tray "start/stop" waits for the server to settle.
+// How long a start may take before the window stops waiting on it.
 const SERVER_SETTLE: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Serialize, Deserialize, Default)]
@@ -1130,13 +1131,16 @@ fn open_dashboard(app: &AppHandle, url: Option<&str>, localhost_port: Option<u16
         let want = normalize_url(url.unwrap_or(&saved.url));
         if saved.server_local && is_local_url(&want) && !want.is_empty() {
             let (host, port, prefix) = split_base(&want);
+            // A dead server must not cost the user half a minute: the wait is
+            // capped at SERVER_SETTLE and polled every 300 ms.
+            let deadline = Instant::now() + SERVER_SETTLE;
             let mut up = false;
-            for _ in 0..50 {
+            while Instant::now() < deadline {
                 if health(&host, port, &prefix) {
                     up = true;
                     break;
                 }
-                thread::sleep(Duration::from_millis(500));
+                thread::sleep(Duration::from_millis(300));
             }
             if !up {
                 // A window on a refused address stays refused until someone
@@ -1168,6 +1172,7 @@ fn open_dashboard(app: &AppHandle, url: Option<&str>, localhost_port: Option<u16
     }
     let w = app.get_webview_window("main").ok_or("No window to load the dashboard in.")?;
     let (host, port, prefix) = split_base(&target);
+    let (retry_host, retry_prefix) = (host.clone(), prefix.clone());
     if target.starts_with("http://") && is_local_url(&target) {
         if !health(&host, port, &prefix) {
             let saved = {
@@ -1220,9 +1225,24 @@ fn open_dashboard(app: &AppHandle, url: Option<&str>, localhost_port: Option<u16
                     }
                 }
             }
-            if !problem.is_empty() {
-                return Err(problem);
-            }
+            // Nothing answered yet: retry AIME's address in the window until it
+            // does, so a slow or failed start is a wait, not a dead page the
+            // user has to refresh.
+            let app = app.clone();
+            let (rhost, rport, rprefix) = (retry_host, port, retry_prefix);
+            thread::spawn(move || {
+                for _ in 0..100 {
+                    if health(&rhost, rport, &rprefix) {
+                        if let Some(w) = app.get_webview_window("main") {
+                            if let Ok(u) = tauri::Url::parse(&format!("http://{rhost}:{rport}{rprefix}/")) {
+                                let _ = w.navigate(u);
+                            }
+                        }
+                        return;
+                    }
+                    thread::sleep(Duration::from_millis(1000));
+                }
+            });
             if let Ok(parsed) = tauri::Url::parse(&format!("http://{host}:{port}{prefix}/")) {
                 w.navigate(parsed).map_err(|e| format!("Cannot load {target}: {e}"))?;
             }
