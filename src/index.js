@@ -16,6 +16,7 @@ import { classifySender, getMember, recordJoin, markJoinReplied, joinReplyAllowe
 import { parseFacts, rememberFacts, listFacts, renderFacts, EXTRACT_PROMPT } from "./memory.js";
 import { servePeople } from "./people.js";
 import { serveMcp, listServers, scopedTools, runTool, resultText } from "./mcp.js";
+import { CONNECTORS } from "./connectors-catalog.js";
 import { serveInboxes } from "./inboxes.js";
 import { serveDesk, ensureDesk, sweepLabels } from "./desk.js";
 import { renderManual } from "./manual.js";
@@ -381,7 +382,12 @@ export default {
       if (url.pathname.startsWith("/api/chat/")) return serveChat(request, env, url, who, ctx, agents);
       // MCP is scoped per agent, so it is served before the owner-only gate below:
       // an agent may list and call only the servers its scope allows.
-      if (url.pathname.startsWith("/api/mcp/")) return serveMcp(request, env, url, who);
+      if (url.pathname.startsWith("/api/mcp/")) // What Mission Control offers as one-click connectors (src/connectors-catalog.js).
+ if (url.pathname === "/api/mcp/catalog" && request.method === "GET") {
+   if (!who || who.role !== "owner") return new Response(JSON.stringify({ error: "owner only" }), { status: 403, headers: { "content-type": "application/json" } });
+   return new Response(JSON.stringify(CONNECTORS), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+ }
+ return serveMcp(request, env, url, who);
       // Inboxes: an agent sees only its own mailbox; accounts are owner-managed.
       if (url.pathname.startsWith("/api/inboxes")) {
         const me = who.role === "owner" ? "owner" : who.name || "";
