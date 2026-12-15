@@ -599,16 +599,29 @@ fn start_server(app: &AppHandle, server: &Server) -> Result<(bool, String), Stri
     }
     let target = local_target(server);
     let (host, wanted, prefix) = split_base(&target);
-    if port_open(&host, wanted) {
+    // The startup wait: a leftover server on the port is replaced at once, but a
+    // port held by a process that is still coming up gets a few seconds to
+    // answer first - closing it races with the very start it is meant to fix.
+    let mut replaced = false;
+    for attempt in 0..6 {
+        if !port_open(&host, wanted) {
+            break;
+        }
         if health(&host, wanted, &prefix) {
             say(format!("AIME already answers on {host}:{wanted}"));
             return Ok((true, target));
         }
+        if attempt < 5 {
+            thread::sleep(Duration::from_millis(800));
+        }
+    }
+    if port_open(&host, wanted) {
         // A leftover from an earlier run (the app was killed, or the server was
         // started by hand) holds the port without answering: with "Run AIME on
         // this computer" on, this app owns that port and replaces it.
         if server.server_local {
             say(format!("replacing the server already on {host}:{wanted}"));
+            replaced = true;
             close_port(wanted);
             // Wait for the port to be released before starting on it: the
             // killed chain takes a moment to let go, and a start against a
@@ -627,9 +640,14 @@ fn start_server(app: &AppHandle, server: &Server) -> Result<(bool, String), Stri
     // Windows can refuse a port that sits in a reserved range (error 10013 at
     // bind time, which the server only reports in its log) or one another
     // process already holds: the first free, unreserved port wins. It is saved
-    // so the app and the window agree on where AIME lives.
+    // so the app and the window agree on where AIME lives. Right after a
+    // replaced server was killed its port can still look held for a moment, so
+    // the port that was just cleared is preferred over moving AIME elsewhere.
     let mut port = wanted;
     for _ in 0..20 {
+        if replaced && port == wanted {
+            break;
+        }
         if !port_reserved(port) && !port_open(&host, port) {
             break;
         }
@@ -1184,21 +1202,29 @@ fn open_dashboard(app: &AppHandle, url: Option<&str>, localhost_port: Option<u16
                 }
             }
             let target = serve_at;
-            let wait = format!(
-                "starting.html?target={}&problem={}",
-                urlencode(&target),
-                urlencode(&problem)
-            );
-            let port = localhost_port.unwrap_or_else(default_localhost_port);
-            let parsed = tauri::Url::parse(&format!("http://127.0.0.1:{port}/{wait}"))
-                .map_err(|e| format!("That is not a valid address: {e}"))?;
-            // The page is only there when the app's localhost server is (it is
-            // registered where the setup page can be served); otherwise go to
-            // AIME directly and let it answer when it is up.
+            // The waiting page is a convenience, not the point: once AIME is
+            // starting, the window goes there and the page loads AIME when it
+            // answers. If the page cannot be served (or the address does not
+            // parse) a refused window would stay refused, so AIME's own address
+            // is the fallback - it answers as soon as the server is up.
             if localhost_port.is_some() {
-                w.navigate(parsed).map_err(|e| format!("Cannot load the AIME window: {e}"))?;
-            } else if !problem.is_empty() {
+                let wait = format!(
+                    "starting.html?target={}&problem={}",
+                    urlencode(&target),
+                    urlencode(&problem)
+                );
+                let port = localhost_port.unwrap_or_else(default_localhost_port);
+                if let Ok(parsed) = tauri::Url::parse(&format!("http://127.0.0.1:{port}/{wait}")) {
+                    if w.navigate(parsed).is_ok() {
+                        return Ok(target);
+                    }
+                }
+            }
+            if !problem.is_empty() {
                 return Err(problem);
+            }
+            if let Ok(parsed) = tauri::Url::parse(&format!("http://{host}:{port}{prefix}/")) {
+                w.navigate(parsed).map_err(|e| format!("Cannot load {target}: {e}"))?;
             }
             return Ok(target);
         }
