@@ -34,6 +34,6 @@ test("the rendered page carries the nav entry, the view, the go() hook and a par
   assert.equal((html.match(/id="v-connectors"/g) || []).length, 1);
   assert.equal((html.match(/data-v="connectors"/g) || []).length, 1);
   // The page script still parses as one unit.
-  const src = html.slice(html.indexOf("<script>") + 8, html.lastIndexOf("</body>"));
+  const src = html.slice(html.indexOf("<script>") + 8, html.indexOf("</script>"));
   assert.doesNotThrow(() => new Function(src));
 });
