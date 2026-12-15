@@ -1,0 +1,15 @@
+# The website, deployed as a Cloudflare Pages project from this folder:
+#
+#   npx wrangler pages deploy site --project-name aime-site
+#
+# Pages has no wrangler.jsonc of its own, and without this file wrangler walks
+# up and finds the AIME Worker's config, deploying that instead.
+name = "aime-site"
+pages_build_output_dir = "."
+
+# The customer table (signup, checkout, webhooks) lives in the same D1 the
+# AIME Worker uses.
+[[d1_databases]]
+binding = "DB"
+database_name = "aime"
+database_id = "6d6b307e-947a-40b3-9101-860a28cc8776"
