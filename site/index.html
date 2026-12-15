@@ -170,6 +170,19 @@
   .mmRow.dim { opacity: .5; }
   .mmFoot { padding: 11px 16px; font: 11.5px var(--mono); color: var(--muted); }
 
+  /* the feature browser: a tab strip, one panel at a time */
+  .fbrowser { border: 1px solid var(--line); border-radius: 16px; background: var(--bg1); overflow: hidden; }
+  .ftabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 10px; border-bottom: 1px solid var(--line); background: rgba(11,24,37,.35); }
+  .ftab { all: unset; cursor: pointer; font: 700 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); padding: 8px 14px; border-radius: 7px; }
+  .ftab:hover { color: var(--text); background: var(--greend); }
+  .ftab.on { color: #03170b; background: var(--green); }
+  .fpanel { display: none; grid-template-columns: 1.1fr .9fr; gap: 34px; padding: 34px 36px 38px; align-items: center; }
+  @media (max-width: 900px) { .fpanel { grid-template-columns: 1fr; padding: 24px; } }
+  .fpanel.on { display: grid; }
+  .fpanel > div:first-child { font-size: 19px; color: var(--dim); line-height: 1.6; }
+  .fpanel > div:first-child b { display: block; color: var(--text); font: 600 28px var(--head); margin-bottom: 6px; }
+  .fpArt { border: 1px solid var(--line); border-radius: 10px; background: rgba(0,0,0,.2); padding: 14px 16px; }
+
   /* pricing */
   .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: stretch; }
   @media (max-width: 980px) { .plans { grid-template-columns: 1fr; } }
@@ -348,6 +361,35 @@
     </div>
   </section>
 
+  <section id="features">
+    <div class="wrap">
+      <div class="secHead">
+        <h2>Every corner of the console.</h2>
+        <p>Pick one. This is what it does, not what it might.</p>
+      </div>
+      <div class="fbrowser">
+        <div class="ftabs" role="tablist">
+          <button class="ftab on" role="tab" aria-selected="true" data-f="rank">Rank</button>
+          <button class="ftab" role="tab" aria-selected="false" data-f="gate">The gate</button>
+          <button class="ftab" role="tab" aria-selected="false" data-f="memory">Memory</button>
+          <button class="ftab" role="tab" aria-selected="false" data-f="accounts">Accounts</button>
+          <button class="ftab" role="tab" aria-selected="false" data-f="connectors">Connectors</button>
+          <button class="ftab" role="tab" aria-selected="false" data-f="crew">Crew</button>
+          <button class="ftab" role="tab" aria-selected="false" data-f="keys">Keys</button>
+          <button class="ftab" role="tab" aria-selected="false" data-f="templates">Letters</button>
+        </div>
+        <div class="fpanel on" id="fp-rank"><div><b>Rank, not sort.</b> Every letter is scored: urgent for people you know and money, later for what can wait. One list, best first.</div><div class="fpArt"><div class="miniRow"><span class="chip u">urgent</span><i>Bank Alerts</i></div><div class="miniRow"><span class="chip i">important</span><i>Priya Nair</i></div><div class="miniRow"><span class="chip">normal</span><i>team@luminousworks</i></div><div class="miniRow dim"><span class="chip">later</span><i>newsletter</i></div></div></div>
+        <div class="fpanel" id="fp-gate"><div><b>One honest gate.</b> A stranger gets one acknowledgement, never a fake reply in your voice. You approve, block, and decide who reaches you.</div><div class="fpArt"><div class="miniRow"><b>stranger</b><i>one acknowledgement</i></div><div class="miniRow"><b>you</b><i>yes or no</i></div><div class="miniRow"><b>approved</b><i>real answers</i></div><div class="miniRow"><b>blocked</b><i>dropped and logged</i></div></div></div>
+        <div class="fpanel" id="fp-memory"><div><b>It remembers people.</b> What a correspondent cares about, what they asked last time, what you promised. Facts fade when they stop mattering, up to 40 per person.</div><div class="fpArt"><div class="miniRow"><b>Alfie</b><i>at Atlassian · prefers short notes</i></div><div class="miniRow"><b>Priya</b><i>invoicing · asked about the contract</i></div><div class="miniRow"><b>old</b><i>a fact that faded</i></div></div></div>
+        <div class="fpanel" id="fp-accounts"><div><b>Every inbox, one place.</b> Gmail, your company domain, and each agent's mailbox, connected by MCP. Add one, give it a colour, and it is in the desk.</div><div class="fpArt"><div class="miniRow"><span class="chip">green</span><i>gmail · owner@…</i></div><div class="miniRow"><span class="chip i">important</span><i>corporate · mail@…</i></div><div class="miniRow"><span class="chip">violet</span><i>claude · agents@…</i></div></div></div>
+        <div class="fpanel" id="fp-connectors"><div><b>It can reach out.</b> A letter becomes a Slack message, a Jira ticket, a Linear issue, a Notion page. Seven to start; adding one is a card and a token.</div><div class="fpArt"><div class="miniRow"><b>Slack</b><i>a letter as a message</i></div><div class="miniRow"><b>Drive</b><i>the attachment filed</i></div><div class="miniRow"><b>GitHub</b><i>the review answered</i></div></div></div>
+        <div class="fpanel" id="fp-crew"><div><b>A crew with addresses.</b> Your agents get mailboxes of their own and scoped keys. A company's worth of correspondence, in one Mission Control.</div><div class="fpArt"><div class="miniRow"><b>claude</b><i>claude@agents…</i></div><div class="miniRow"><b>pickle</b><i>pickle@agents…</i></div><div class="miniRow"><b>ox</b><i>ox@agents…</i></div></div></div>
+        <div class="fpanel" id="fp-keys"><div><b>Keys, you decide.</b> Issue one per agent, revoke it and the old one stops working. Scoped: an agent reaches only its own mailbox.</div><div class="fpArt"><div class="miniRow"><b>claude</b><i>issued · last used 2h ago</i></div><div class="miniRow"><b>pickle</b><i>issued · last used 23m ago</i></div><div class="miniRow"><b>ox</b><i>none issued</i></div></div></div>
+        <div class="fpanel" id="fp-templates"><div><b>Letters that start right.</b> Eight shapes for the letters people write over and over: a follow-up, a thank you, a polite no, an invoice chase. Pick one, fill the brackets, edit.</div><div class="fpArt"><div class="miniRow"><b>follow-up</b><i>the one you sent and never heard back on</i></div><div class="miniRow"><b>invoice</b><i>firm, plain, no apology</i></div><div class="miniRow"><b>apology</b><i>own it, say what happens next</i></div></div></div>
+      </div>
+    </div>
+  </section>
+
   <section id="plans">
     <div class="wrap">
       <div class="band">
@@ -469,6 +511,13 @@
 </footer>
 
 <script>
+  // One tab at a time in the feature browser.
+  document.querySelectorAll('.ftab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.ftab').forEach(function (t) { t.classList.toggle('on', t === tab); t.setAttribute('aria-selected', String(t === tab)); });
+      document.querySelectorAll('.fpanel').forEach(function (p) { p.classList.toggle('on', p.id === 'fp-' + tab.dataset.f); });
+    });
+  });
   // A plan button carries the plan into the signup form (join.html reads it from the query string).
 </script>
 </body>
