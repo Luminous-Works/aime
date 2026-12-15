@@ -104,6 +104,22 @@
   .card h3 { font: 600 28px var(--head); margin: 14px 0 12px; }
   .card p { color: var(--dim); margin: 0; font-size: 18px; line-height: 1.6; }
 
+  .artstrip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; margin-top: 26px; }
+  @media (max-width: 900px) { .artstrip { grid-template-columns: 1fr; } }
+  .art { border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; background: rgba(6,13,20,.45); }
+  .artT { font: 700 11px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--gold); margin-bottom: 12px; }
+  .miniRow { display: flex; align-items: center; gap: 10px; padding: 5px 0; font: 12.5px var(--mono); color: var(--dim); }
+  .miniRow i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .miniRow b { color: var(--text); font-weight: 600; min-width: 74px; }
+  .miniRow.dim { opacity: .5; }
+  .miniRow .chip { flex: none; min-width: 74px; text-align: center; font: 700 9.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--line2); color: var(--green); }
+  .miniRow .chip.u { color: var(--red); border-color: rgba(255,77,61,.4); }
+  .miniRow .chip.i { color: var(--gold); border-color: rgba(232,184,75,.4); }
+  .miniTiles { display: flex; gap: 10px; margin-bottom: 8px; }
+  .miniTiles div { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .miniTiles b { display: block; font: 700 26px var(--head); color: var(--green); }
+  .miniTiles span { font: 10.5px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+
   /* inbox before / after */
   .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   @media (max-width: 900px) { .compare { grid-template-columns: 1fr; } }
@@ -237,7 +253,7 @@
     <div class="wrap">
       <div class="secHead">
         <h2>Not another inbox. An address that answers.</h2>
-        <p>AIME is not a writing assistant bolted onto Gmail. It is an address of its own: anyone can write to it from any client, and it decides what deserves your attention.</p>
+        <p>AIME is not a writing assistant bolted onto Gmail. It is an address of its own: anyone can write to it from any client, and it decides what deserves your attention. Your inbox should work for you. This one does.</p>
       </div>
       <div class="cards">
         <div class="card"><div class="n">01 · THE ADDRESS</div><h3>It has its own mail</h3><p>Give out one address and stop giving out the one that follows you around. AIME reads what arrives and keeps the thread of who said what.</p></div>
@@ -247,6 +263,23 @@
         <div class="card"><div class="n">05 · THE CREW</div><h3>Mailboxes for your agents</h3><p>Your AI crew gets addresses of their own, with per-agent keys. A company's worth of mail, in one Mission Control.</p></div>
         <div class="card"><div class="n">06 · THE DESK</div><h3>Ranked, not just sorted</h3><p>Every message gets a rank: urgent, important, normal, later. People you know and things that mention money rise. Everything else waits.</p></div>
       </div>
+      <div class="artstrip">
+        <div class="art"><div class="artT">the rank</div>
+          <div class="miniRow"><span class="chip u">urgent</span><i>Bank Alerts</i></div>
+          <div class="miniRow"><span class="chip i">important</span><i>Priya Nair</i></div>
+          <div class="miniRow"><span class="chip">normal</span><i>team@luminousworks</i></div>
+          <div class="miniRow dim"><span class="chip">later</span><i>newsletter</i></div>
+        </div>
+        <div class="art"><div class="artT">the gate</div>
+          <div class="miniRow"><b>stranger</b><i>one acknowledgement</i></div>
+          <div class="miniRow"><b>you</b><i>say yes or no</i></div>
+          <div class="miniRow"><b>approved</b><i>real answers</i></div>
+        </div>
+        <div class="art"><div class="artT">the brief</div>
+          <div class="miniTiles"><div><b>27</b><span>unread</span></div><div><b>2</b><span>urgent</span></div><div><b>64</b><span>seen</span></div></div>
+          <div class="miniRow dim"><span class="chip">instant</span><i>no model call</i></div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -254,7 +287,7 @@
     <div class="wrap">
       <div class="secHead">
         <h2>From 150 letters to the 3 that need you.</h2>
-        <p>Same morning, same mail. One list is everything that arrived; the other is what AIME left on your desk.</p>
+        <p>Same morning, same mail. One list is everything that arrived; the other is what AIME left on your desk. Not magic: rank, memory, and a gate that knows who you are.</p>
       </div>
       <div class="compare">
         <div class="mailbox before">
@@ -289,7 +322,7 @@
     <div class="wrap">
       <div class="secHead">
         <h2>What happens to a stranger's letter.</h2>
-        <p>The gate is the point. AIME never pretends to be you, and it never lets a stranger through on its own.</p>
+        <p>The gate is the point. AIME never pretends to be you, and it never lets a stranger through on its own. That is the line between an assistant and an impersonator.</p>
       </div>
       <div class="steps">
         <div class="step"><div><h3>It arrives</h3><p>Anyone can reach you at your AIME address. AIME reads it and decides: owner, your crew, a member you approved, a stranger, or blocked.</p></div></div>
@@ -309,7 +342,7 @@
       <div>
         <div class="kicker">In motion</div>
         <h2 style="font:600 40px/1.1 var(--head); margin:0 0 12px">The real app, running.</h2>
-        <p style="color:var(--dim); margin:0 0 20px">Chat with the crew, read mail, watch the desk decide. This is AIME working locally with a handful of mailboxes, not a mockup.</p>
+        <p style="color:var(--dim); margin:0 0 20px">Chat with the crew, read mail, watch the desk decide. This is AIME working locally with a handful of mailboxes, not a mockup. What you see is what runs.</p>
         <a class="btn" href="#download">Try it on your machine</a>
       </div>
     </div>
