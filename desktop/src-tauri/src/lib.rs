@@ -623,6 +623,10 @@ fn start_server(app: &AppHandle, server: &Server) -> Result<(bool, String), Stri
         if server.server_local {
             say(format!("replacing the server already on {host}:{wanted}"));
             replaced = true;
+            // The killed server is recorded first: when this app started it,
+            // its child process is still tracked, and a start that overwrote
+            // that handle would leave the old chain unkillable.
+            kill_tracked_server(app);
             close_port(wanted);
             // Wait for the port to be released before starting on it: the
             // killed chain takes a moment to let go, and a start against a
@@ -697,6 +701,21 @@ fn start_server(app: &AppHandle, server: &Server) -> Result<(bool, String), Stri
             Err(format!("Cannot start AIME: {e}"))
         }
     }
+}
+
+/// Kill the server this app started, whole chain (npx -> wrangler -> workerd),
+/// and forget it. Used before replacing a server that holds AIME's port.
+fn kill_tracked_server(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if let Ok(mut lock) = state.child.lock() {
+        if let Some(mut c) = lock.take() {
+            kill_tree(c.id());
+            let _ = c.wait();
+        }
+    }
+    if let Ok(mut pid) = state.server_pid.lock() {
+        *pid = None;
+    };
 }
 
 /// The command that runs wrangler. The app is often started with no PATH at

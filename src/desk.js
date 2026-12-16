@@ -190,11 +190,13 @@ export async function sweepLabels(env, call) {
   const { results } = await env.DB.prepare("SELECT name FROM desk_labels ORDER BY name").all();
   const labels = (results || []).map((r) => r.name);
   const now = new Date().toISOString();
-  const seen = new Map(); // account -> messages, read once for every label
-  for (const a of accounts) {
-    const r = await accountMessages(env.DB, a, call, 30);
-    if (r.ok) seen.set(a.name, r.messages);
-  }
+  // Every account at once (one at a time was six Gmail listings in a row),
+  // read once and reused for every label.
+  const seen = new Map();
+  const perAccount = await Promise.all(accounts.map((a) => accountMessages(env.DB, a, call, 30)));
+  accounts.forEach((a, i) => {
+    if (perAccount[i].ok) seen.set(a.name, perAccount[i].messages);
+  });
   const found = {};
   for (const label of labels) {
     let n = 0;

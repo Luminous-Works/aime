@@ -350,6 +350,18 @@ export default {
     if (url.pathname === "/manual") {
       return new Response(renderManual(), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
+    // The page shell before anything else: it needs no sign-in and no database
+    // read, so it answers at once (whoAmI and the model lookup below can each
+    // be a D1 round trip, and the desktop window asks for this the moment the
+    // server is up). The window that loads it sends its bearer token itself, so
+    // /shell is for loaders that cannot set a header (the starting page's
+    // no-cors check is one) - it is the same page and nothing private in it.
+    if (url.pathname === "/shell") {
+      const version = typeof __AIME_VERSION__ === "string" ? __AIME_VERSION__ : "0.1.0";
+      return new Response(renderConsole("", version), {
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
     if (url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/classic") {
       // The same two ways in the API takes: a basic sign-in, or (from this
       // machine only) the desktop app's bearer token - so the app's window

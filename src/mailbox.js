@@ -253,7 +253,7 @@ export async function serveMail(request, env, url, who, agents = AGENTS) {
     const deleted = await deleteMail(env.DB, box, ids);
     // An external account's letter is a copy AIME read; deleting it here does
     // not delete it at the provider, so say so rather than implying it did.
-    return json({ ok: true, deleted, note: "Deleted from AIME. Mail in an external account (Gmail) is not deleted there." });
+    return json({ ok: true, deleted, note: deleted ? "Deleted from AIME. Mail in an external account (Gmail) is not deleted there." : "Nothing was deleted (that letter is not in AIME's own store)." });
   }
   if (p === "/api/mail/read" && request.method === "POST") {
     const b = await body(); if (!b) return json({ error: "bad json" }, 400);

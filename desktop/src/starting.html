@@ -44,7 +44,9 @@
     try {
       // no-cors: any answer means something is listening; the page itself then loads.
       await fetch(target + '/health', { mode: 'no-cors', cache: 'no-store' });
-      location.replace(target);
+      // /shell is the page without the sign-in gate: this loader cannot send the
+      // app's token, and the page itself sends it for everything it asks after.
+      location.replace(target + '/shell');
       return;
     } catch (e) {
       if (tries > 1) document.getElementById('detail').textContent = 'Not answering yet (' + tries + ' checks)…';
