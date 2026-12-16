@@ -24,8 +24,8 @@
 </head>
 <body>
 <main>
-  <div class="row"><div id="spin" aria-hidden="true"></div><h1><b>AIME</b> is starting</h1></div>
-  <p>The AIME server is warming up. This page checks until it answers, then opens it.</p>
+  <div class="row"><div id="spin" aria-hidden="true"></div><h1><b>AIME</b> <span id="title">is starting</span></h1></div>
+  <p id="lead">Opening your mail…</p>
   <p>Target: <code id="target"></code></p>
   <p id="detail"></p>
   <p>If it does not come up, the reason is in <code>server.log</code> beside <code>settings.json</code> in AIME Desktop's settings folder.</p>
@@ -38,25 +38,30 @@
   document.getElementById('target').textContent = target;
   document.getElementById('manual').href = target;
   if (problem) document.getElementById('detail').textContent = problem;
-  let tries = 0;
+  // The app itself moves this window on to AIME the moment it answers, and
+  // reloads this page with the reason if it cannot start. All this page does is
+  // say how long it has been - and, if the app never comes back to it, look for
+  // AIME by itself.
+  const failed = problem.startsWith('AIME could not start');
   const started = Date.now();
-  async function poll() {
-    tries += 1;
-    try {
-      // no-cors: any answer means something is listening; the page itself then loads.
-      await fetch(target + '/health', { mode: 'no-cors', cache: 'no-store' });
-      // /shell is the page without the sign-in gate: this loader cannot send the
-      // app's token, and the page itself sends it for everything it asks after.
-      location.replace(target + '/shell');
-      return;
-    } catch (e) {
-      // What was actually waited, not a guess: a start that took long should say so.
-      const secs = Math.round((Date.now() - started) / 1000);
-      document.getElementById('detail').textContent = 'Not answering yet (' + tries + ' checks, ' + secs + 's)…';
-    }
-    setTimeout(poll, 1000);
+  if (failed) {
+    document.getElementById('spin').style.display = 'none';
+    document.getElementById('title').textContent = 'could not start';
+    document.getElementById('lead').textContent = 'Close AIME from the tray and open it again. If it happens twice, the lines below say why.';
   }
-  poll();
+  async function tick() {
+    const secs = Math.round((Date.now() - started) / 1000);
+    if (!failed) document.getElementById('lead').textContent = 'Opening your mail' + (secs > 2 ? ' · ' + secs + 's' : '…');
+    if (secs >= 25) {
+      try {
+        await fetch(target + '/health', { mode: 'no-cors', cache: 'no-store' });
+        location.replace(target + '/shell');
+        return;
+      } catch (e) { /* not there yet */ }
+    }
+    setTimeout(tick, 1000);
+  }
+  tick();
 </script>
 </body>
 </html>

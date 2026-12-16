@@ -24,10 +24,12 @@ serde_json = "1"
 # browser's error, and retries until the server is up.
 tauri-plugin-localhost = "2"
 base64 = "0.22"
+# A new install's own password comes from the system's random source.
+getrandom = "0.3"
 reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
 # The window's HTTP requests are signed by the shell (session auth in lib.rs),
 # which needs WebView2's own interfaces - already in the tree through Tauri.
 # Both are Windows-only, like the code that uses them.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Foundation"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Threading"] }

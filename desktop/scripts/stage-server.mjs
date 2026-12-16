@@ -8,8 +8,11 @@
 // customer's install runs the AIME that was shipped with it, not a project
 // folder that happens to be nearby.
 //
-// Run it before `tauri build` whenever the server's source changed.
-import { cpSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
+// `npm run build` runs it first, so an installer always carries today's server.
+// The whole folder ships (tauri.conf.json names the folder, not its files), which
+// is why it is made from nothing each time and checked at the end: whatever is
+// in it lands on every customer's computer.
+import { copyFileSync, cpSync, mkdirSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,7 +27,15 @@ if (!existsSync(join(project, "wrangler.jsonc"))) {
   console.error("Not an AIME project folder: " + project);
   process.exit(1);
 }
-if (existsSync(join(out, "node_modules"))) rmSync(join(out, "node_modules"), { recursive: true, force: true });
+// What must never ship: this machine's keys, and the mail in its database.
+const PRIVATE = [".dev.vars", ".env", ".wrangler"];
+if (PRIVATE.some((name) => existsSync(join(out, name)))) {
+  // Somebody ran AIME out of this folder, so it may hold real mail: kept, aside.
+  const aside = out + "-kept-" + Date.now();
+  renameSync(out, aside);
+  console.warn("The old aime-server held private data. It was moved to " + aside);
+}
+rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
 // Source and config.
@@ -39,6 +50,10 @@ for (const name of ["src", "scripts", "package.json", "package-lock.json", "wran
 execSync("npm install --omit=dev --no-audit --no-fund", { cwd: out, stdio: "inherit" });
 execSync("npm install --no-save --no-audit --no-fund wrangler@^4.149.0", { cwd: out, stdio: "inherit" });
 
+// Node itself, so a customer needs nothing installed first. It is the one
+// running this script, and the app looks for it here before anywhere else.
+if (process.platform === "win32") copyFileSync(process.execPath, join(out, "node.exe"));
+
 // What ships is what ran: record where it came from.
 let rev = "";
 try { rev = execSync("git rev-parse --short HEAD", { cwd: project }).toString().trim(); } catch (e) { /* not a checkout */ }
@@ -46,4 +61,16 @@ writeFileSync(
   join(out, "STAGED.txt"),
   "Staged from " + project + "\n" + (rev ? "at commit " + rev + "\n" : "") + "on " + new Date().toISOString() + "\n"
 );
+for (const name of PRIVATE) {
+  if (existsSync(join(out, name))) {
+    console.error("STOP: " + name + " is in the folder that ships to customers.");
+    process.exit(1);
+  }
+}
+for (const need of ["src/index.js", "wrangler.jsonc", "node_modules/wrangler/bin/wrangler.js"]) {
+  if (!existsSync(join(out, need))) {
+    console.error("STOP: the staged server has no " + need + ", so it could not start.");
+    process.exit(1);
+  }
+}
 console.log("aime-server staged at " + out + (rev ? " (commit " + rev + ")" : ""));

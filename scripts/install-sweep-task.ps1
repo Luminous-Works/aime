@@ -5,8 +5,9 @@
 # Why a task as well as the Worker cron: the cron in wrangler.jsonc only fires
 # while the AIME server is running (wrangler dev runs triggers locally, and a
 # deployed Worker runs them on Cloudflare). The task makes the sweep happen on
-# schedule even with the app closed - it starts AIME if it is not up, sweeps,
-# and leaves AIME running.
+# schedule even with the app closed. Then it starts AIME, sweeps, and stops the
+# copy it started. With the app open it only ever uses the app's: two servers on
+# one database lock each other out (SQLITE_BUSY), and the app's start would fail.
 #
 # The sweep itself is the server's own code (POST /api/desk/sweep), so this task
 # only has to wake it up. The admin password is read from .dev.vars, never
@@ -31,19 +32,27 @@ if (-not `$token) { exit 1 }
 
 # AIME has to answer for the sweep to run: start it the way the desktop app does.
 `$up = `$false
+`$mine = `$null
+function AppOpen { [bool](Get-Process -Name 'aime-desktop', 'AIME Desktop' -ErrorAction SilentlyContinue) }
 for (`$i = 0; `$i -lt 60; `$i++) {
   try { Invoke-WebRequest -Uri "`$aime/health" -UseBasicParsing -TimeoutSec 2 | Out-Null; `$up = `$true; break } catch {}
-  if (`$i -eq 0) {
-    Start-Process -FilePath "C:\Program Files\nodejs\node.exe" -ArgumentList @("`$project\node_modules\wrangler\bin\wrangler.js", 'dev', '--local', '--ip', '127.0.0.1', '--port', '7928') -WorkingDirectory `$project -WindowStyle Hidden
+  if (-not `$mine -and -not (AppOpen)) {
+    `$mine = Start-Process -PassThru -FilePath "C:\Program Files\nodejs\node.exe" -ArgumentList @("`$project\node_modules\wrangler\bin\wrangler.js", 'dev', '--local', '--ip', '127.0.0.1', '--port', '7928') -WorkingDirectory `$project -WindowStyle Hidden
   }
   Start-Sleep -Seconds 2
 }
-if (-not `$up) { exit 1 }
+function Finish(`$code) {
+  # The app may have opened meanwhile and be using this copy: then it stays.
+  if (`$mine -and -not (AppOpen)) { taskkill /PID `$mine.Id /T /F 2>&1 | Out-Null }
+  exit `$code
+}
+if (-not `$up) { Finish 1 }
 
 # The sweep: every label across every inbox.
 try {
   Invoke-RestMethod -Method Post -Uri "`$aime/api/desk/sweep" -Headers @{ Authorization = `$auth } -TimeoutSec 300 | Out-Null
-} catch { exit 1 }
+} catch { Finish 1 }
+Finish 0
 "@
 Set-Content -Path $runner -Value $runnerText -Encoding UTF8
 

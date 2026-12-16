@@ -12,7 +12,7 @@
 
 use std::fs;
 use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::{
@@ -38,9 +38,14 @@ const POLL_SECS: u64 = 60;
 /// not usable on every machine: Windows' WSL/Hyper-V excluded port ranges can
 /// claim it (seen here: 8138-9269 excluded, bind refused with error 10013).
 const DEFAULT_LOCAL_PORT: u16 = 7928;
-/// How long the tray "start/stop" waits for the server to settle.
-// How long a start may take before the window stops waiting on it.
-const SERVER_SETTLE: Duration = Duration::from_secs(20);
+/// A start slower than this gets a line on the starting page saying so. The
+/// window keeps waiting: a slow start still ends on AIME.
+const SERVER_SLOW: Duration = Duration::from_secs(20);
+/// The longest the window waits for a server that is running but silent.
+const SERVER_GIVE_UP: Duration = Duration::from_secs(180);
+/// How many times a server that dies while starting is started again. Each retry
+/// first clears whatever still holds AIME's database.
+const START_TRIES: u32 = 3;
 
 #[derive(Clone, Serialize, Deserialize, Default)]
 pub struct Server {
@@ -74,6 +79,11 @@ struct AppState {
     /// The Gmail side this app started (see start_gmail_side), stopped with it.
     gateway_pid: Mutex<Option<u32>>,
     bridge_pid: Mutex<Option<u32>>,
+    /// One start at a time: two would fight over the port and the database.
+    starting: Mutex<()>,
+    /// Goes up with every start and every stop. A start that sees it move on
+    /// gives way, so "stop" is never undone by a start still retrying.
+    launch: AtomicU64,
 }
 
 /// "example.com/" -> "http://example.com"; keeps http:// and https:// as typed.
@@ -137,33 +147,12 @@ fn split_base(url: &str) -> (String, u16, String) {
     (host, port, path.trim_end_matches('/').to_string())
 }
 
-/// True when Windows has reserved the port for itself (a WSL/Hyper-V exclusion
-/// range): binding it fails with "access permissions" (error 10013). The list
-/// comes from `netsh interface ipv4 show excludedportrange protocol=tcp`.
-fn port_reserved(port: u16) -> bool {
-    let mut cmd = Command::new("C:\\Windows\\System32\\netsh.exe");
-    cmd.args(["interface", "ipv4", "show", "excludedportrange", "protocol=tcp"])
-        .stdin(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    let out = match cmd.output() {
-        Ok(o) => o,
-        Err(_) => return false,
-    };
-    let text = String::from_utf8_lossy(&out.stdout);
-    for line in text.lines() {
-        let mut nums = line.split_whitespace().filter_map(|t| t.parse::<u16>().ok());
-        if let (Some(start), Some(end)) = (nums.next(), nums.next()) {
-            if port >= start && port <= end {
-                return true;
-            }
-        }
-    }
-    false
+/// True when this machine would let AIME listen on host:port right now. Binding
+/// it is the whole question, answered at once: a port somebody holds and a port
+/// Windows has reserved (WSL/Hyper-V ranges, error 10013) both say no. Trying to
+/// connect instead costs the full timeout on Windows for every closed port.
+fn port_free(host: &str, port: u16) -> bool {
+    TcpListener::bind((host, port)).is_ok()
 }
 
 /// True when something accepts connections at host:port. A raw TCP connect, so
@@ -276,6 +265,13 @@ fn is_local_url(url: &str) -> bool {
     matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1" | "[::1]")
 }
 
+/// True when `url` is on the server at `base`: the same address, not one that
+/// only begins with the same characters (port 7928 is not port 79281).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn under(url: &str, base: &str) -> bool {
+    url.strip_prefix(base).is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
+}
+
 /// GET /health on the address, with a short timeout. The path prefix is kept so
 /// a server behind one still answers.
 fn health(host: &str, port: u16, prefix: &str) -> bool {
@@ -305,47 +301,126 @@ fn health(host: &str, port: u16, prefix: &str) -> bool {
     }
 }
 
-/// End whatever process listens on `port`: a server left over from an earlier
-/// run, which would otherwise hold the port (and the database) forever. Only
-/// used for the port the user asked this app to run AIME on.
-fn close_port(port: u16) {
-    // Kill the server's whole tree, from its highest node/cmd ancestor: the
-    // listener (workerd) is restarted by wrangler when only its own children
-    // are killed, so killing the listener alone never frees the port. The
-    // walk stops at anything that is not part of the server (the shell, the
-    // desktop app itself), so nothing else is touched. Repeated until the
-    // port stays free.
-    let script = format!(
-        "$ErrorActionPreference = 'SilentlyContinue';\
-         for ($try = 0; $try -lt 6; $try++) {{\
-           $l = Get-NetTCPConnection -LocalPort {port} -State Listen | Select-Object -First 1;\
-           if (-not $l) {{ break }};\
-           $o = $l.OwningProcess; $root = $o;\
-           for ($i = 0; $i -lt 8 -and $o; $i++) {{\
-             $p = Get-CimInstance Win32_Process -Filter \"ProcessId=$o\";\
-             if (-not $p) {{ break }};\
-             if ($p.Name -in @('node.exe', 'cmd.exe', 'workerd.exe')) {{ $root = $o }};\
-             $o = $p.ParentProcessId;\
-           }};\
-           taskkill /PID $root /T /F 2>&1 | Out-Null;\
-           Start-Sleep -Milliseconds 800;\
-         }}"
-    );
-    // Full path on purpose: the app's environment may carry no PATH at all
-    // (a launch from Explorer or the Run key), and then a bare name is not found.
-    let mut cmd = Command::new("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
-    cmd.args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
+/// End the servers an earlier run left behind in `dir`, before a new one starts.
+///
+/// One AIME server is two workerd processes: one listens on the port, the other
+/// runs AIME and holds its database. After a crash or a forced kill the second
+/// can outlive the first, and looking for "whoever has the port" never finds it:
+/// the next start then dies with SQLITE_BUSY. So they are found by what they are,
+/// a workerd.exe running out of this AIME's own folder. Nothing else is touched.
+#[cfg(windows)]
+fn clear_leftovers(dir: &Path) -> usize {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
+        PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    };
+
+    struct Proc { pid: u32, parent: u32, name: String }
+    /// Full path of a process's program, and when it started.
+    fn describe(pid: u32) -> Option<(String, u64)> {
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+            let mut buf = [0u16; 1024];
+            let mut len = buf.len() as u32;
+            let path = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+            let (mut born, mut a, mut b, mut c) = (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+            let times = GetProcessTimes(h, &mut born, &mut a, &mut b, &mut c).is_ok();
+            let _ = CloseHandle(h);
+            (path && times).then(|| {
+                (String::from_utf16_lossy(&buf[..len as usize]), ((born.dwHighDateTime as u64) << 32) | born.dwLowDateTime as u64)
+            })
+        }
     }
-    let _ = cmd.status();
+    fn end(pid: u32) -> bool {
+        unsafe {
+            let Ok(h) = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid) else { return false };
+            let ended = TerminateProcess(h, 1).is_ok();
+            // Its files are only released once it is really gone.
+            if ended { WaitForSingleObject(h, 3000); }
+            let _ = CloseHandle(h);
+            ended
+        }
+    }
+
+    let mut all: Vec<Proc> = Vec::new();
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return 0 };
+        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(snap, &mut e).is_ok();
+        while more {
+            let end = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+            all.push(Proc { pid: e.th32ProcessID, parent: e.th32ParentProcessID, name: String::from_utf16_lossy(&e.szExeFile[..end]).to_lowercase() });
+            more = Process32NextW(snap, &mut e).is_ok();
+        }
+        let _ = CloseHandle(snap);
+    }
+    let mut ended = 0;
+    for p in all.iter().filter(|p| p.name == "workerd.exe") {
+        let Some((path, born)) = describe(p.pid) else { continue };
+        if !path_inside(&path, dir) { continue }
+        // Its wrangler, if still there, would start another workerd: that one
+        // goes first. A pid can be reused, so the parent must also be older.
+        if let Some(parent) = all.iter().find(|q| q.pid == p.parent && q.name == "node.exe") {
+            if describe(parent.pid).is_some_and(|(_, t)| t <= born) && end(parent.pid) { ended += 1; }
+        }
+        if end(p.pid) { ended += 1; }
+    }
+    ended
 }
+
+#[cfg(not(windows))]
+fn clear_leftovers(_dir: &Path) -> usize {
+    0
+}
+
+/// True when `path` is inside `dir`, the way Windows compares: case and slash
+/// direction do not matter, and a `\\?\` prefix is the same folder.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn path_inside(path: &str, dir: &Path) -> bool {
+    let plain = |p: &str| p.trim_start_matches(r"\\?\").replace('/', "\\").to_lowercase();
+    let dir = plain(&dir.to_string_lossy());
+    plain(path).starts_with(&format!("{}\\", dir.trim_end_matches('\\')))
+}
+
+/// Tie a process this app started, and everything it starts, to the app's own
+/// life: Windows ends them when the app is gone, however it goes. Without this a
+/// crash or "End task" leaves AIME's server holding the port and the database.
+#[cfg(windows)]
+fn tie_to_app(child: &Child) {
+    use std::os::windows::io::AsRawHandle;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    // Held, never closed: Windows closes it with the app, which is the trigger.
+    static JOB: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    let job = JOB.get_or_init(|| unsafe {
+        let job = CreateJobObjectW(None, PCWSTR::null()).ok()?;
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            &info as *const _ as *const core::ffi::c_void,
+            std::mem::size_of_val(&info) as u32,
+        )
+        .ok()?;
+        Some(job.0 as usize)
+    });
+    if let Some(job) = job {
+        let _ = unsafe { AssignProcessToJobObject(HANDLE(*job as *mut _), HANDLE(child.as_raw_handle())) };
+    }
+}
+
+#[cfg(not(windows))]
+fn tie_to_app(_child: &Child) {}
 
 /// The address the local server should be on: the saved one when it is local,
 /// else 127.0.0.1:DEFAULT_LOCAL_PORT.
@@ -358,21 +433,46 @@ fn local_target(server: &Server) -> String {
     }
 }
 
-/// The server's log, truncating it: one run's output, not years of it.
-fn log_file(app: &AppHandle) -> std::process::Stdio {
-    log_file_named(app, "server.log")
+/// Where a log sits: beside settings.json, one file per process.
+fn log_path(app: &AppHandle, name: &str) -> PathBuf {
+    settings_path(app).map(|p| p.with_file_name(name)).unwrap_or_else(|_| PathBuf::from(name))
 }
 
-/// A log file beside settings.json, truncating it. One per process, so the
-/// AIME server and the Gmail bridge never write over each other.
-fn log_file_named(app: &AppHandle, name: &str) -> std::process::Stdio {
-    let path = settings_path(app)
-        .map(|p| p.with_file_name(name))
-        .unwrap_or_else(|_| PathBuf::from(name));
-    match fs::File::create(path) {
-        Ok(f) => std::process::Stdio::from(f),
-        Err(_) => std::process::Stdio::null(),
+/// A fresh log for a process's output and errors: one run's, not years of it.
+/// Both go through the same open file; opened twice, they would write over each
+/// other and lose the very line that says what went wrong.
+fn log_files(app: &AppHandle, name: &str) -> (std::process::Stdio, std::process::Stdio) {
+    use std::process::Stdio;
+    match fs::File::create(log_path(app, name)).and_then(|f| Ok((f.try_clone()?, f))) {
+        Ok((a, b)) => (Stdio::from(a), Stdio::from(b)),
+        Err(_) => (Stdio::null(), Stdio::null()),
     }
+}
+
+/// The lines of the server's log that say why it did not start.
+fn why_from_log(text: &str) -> String {
+    let mut clean = String::new();
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        // Skip terminal colours: ESC [ ... letter.
+        if c == '\u{1b}' {
+            for d in chars.by_ref() {
+                if d.is_ascii_alphabetic() { break }
+            }
+        } else {
+            clean.push(c);
+        }
+    }
+    let lines: Vec<&str> = clean.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("at ")).collect();
+    let telling: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|l| ["SQLITE_", "ERROR", "Error:", "error:", "EADDR", "EACCES", "Cannot find"].iter().any(|k| l.contains(k)))
+        // Wrangler's note that it could not look up the visitor's location.
+        .filter(|l| !l.contains("Request was cancelled"))
+        .collect();
+    let pick = if telling.is_empty() { &lines } else { &telling };
+    pick.iter().rev().take(3).rev().map(|l| l.chars().take(220).collect::<String>()).collect::<Vec<_>>().join("\n")
 }
 
 // ---------- the Gmail side: the MCP gateway, the Gmail server, its bridge ----------
@@ -434,6 +534,12 @@ fn hidden(cmd: &mut Command) {
     }
 }
 
+/// The Gmail sign-in Docker uses, in this user's own .docker folder.
+fn gmail_env_file() -> PathBuf {
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
+    PathBuf::from(home).join(".docker").join("mcp").join("aime.env")
+}
+
 /// Start the Gmail side. Each piece is skipped when its port already answers
 /// (something else is running it) or when it cannot be started, which is
 /// reported in the returned list rather than failing AIME itself.
@@ -452,11 +558,12 @@ fn start_gmail_side(app: &AppHandle) -> Vec<String> {
     } else if let Some(token) = project.as_ref().and_then(|p| gateway_token(p)) {
         let mut cmd = Command::new("docker");
         cmd.args(["mcp", "gateway", "run", "--servers", GATEWAY_SERVERS, "--transport", "streaming", "--host", "127.0.0.1", "--port", &GATEWAY_PORT.to_string(), "--secrets"])
-            .arg(r"C:\Users\Tyrone Cunningham\.docker\mcp\aime.env")
+            .arg(gmail_env_file())
             .env("MCP_GATEWAY_AUTH_TOKEN", token);
         hidden(&mut cmd);
         match cmd.spawn() {
             Ok(c) => {
+                tie_to_app(&c);
                 notes.push(format!("MCP gateway: starting on {GATEWAY_PORT}."));
                 if let Ok(mut pid) = state.gateway_pid.lock() {
                     *pid = Some(c.id());
@@ -469,16 +576,21 @@ fn start_gmail_side(app: &AppHandle) -> Vec<String> {
     }
 
     // 2. The Gmail server container on the host network.
-    let container_running = Command::new("docker")
-        .args(["inspect", "-f", "{{.State.Running}}", GMAIL_CONTAINER])
+    let mut inspect = Command::new("docker");
+    inspect.args(["inspect", "-f", "{{.State.Running}}", GMAIL_CONTAINER]);
+    hidden(&mut inspect);
+    let container_running = inspect
+        .stdout(std::process::Stdio::piped())
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "true")
         .unwrap_or(false);
     if container_running {
         notes.push("Gmail server: container already running.".into());
+    } else if !gmail_env_file().is_file() {
+        notes.push("Gmail server not started: Gmail is not set up for Docker on this computer.".into());
     } else {
-        let env_file = r"C:\Users\Tyrone Cunningham\.docker\mcp\aime.env";
-        let addr = fs::read_to_string(env_file)
+        let env_file = gmail_env_file();
+        let addr = fs::read_to_string(&env_file)
             .ok()
             .and_then(|t| t.lines().find_map(|l| l.strip_prefix("EMAIL_ADDRESS=").map(|v| v.trim().to_string())))
             .unwrap_or_default();
@@ -496,7 +608,7 @@ fn start_gmail_side(app: &AppHandle) -> Vec<String> {
         let mut cmd = Command::new("docker");
         cmd.args(["run", "-d", "--name", GMAIL_CONTAINER, "--network", "host"])
             .args(["--env-file"])
-            .arg(env_file)
+            .arg(&env_file)
             .args(["-e", &format!("EMAIL_ADDRESS={addr}")])
             .args(["--entrypoint", "sh"])
             .arg(GMAIL_IMAGE)
@@ -515,14 +627,15 @@ fn start_gmail_side(app: &AppHandle) -> Vec<String> {
         notes.push(format!("Gmail bridge: already running on {GMAIL_BRIDGE_PORT}."));
     } else {
         let script = project.join("scripts").join("gmail-stdio-bridge.mjs");
-        let node = node_exe();
+        let node = node_exe(project).unwrap_or_else(|| PathBuf::from("node"));
+        let (out, err) = log_files(app, "gmail-bridge.log");
         let mut cmd = Command::new(node);
         cmd.arg(&script)
             .args(["--port", &GMAIL_BRIDGE_PORT.to_string(), "--container", GMAIL_CONTAINER])
             .current_dir(&project)
             .stdin(std::process::Stdio::null())
-            .stdout(log_file_named(app, "gmail-bridge.log"))
-            .stderr(log_file_named(app, "gmail-bridge.log"));
+            .stdout(out)
+            .stderr(err);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -531,6 +644,7 @@ fn start_gmail_side(app: &AppHandle) -> Vec<String> {
         }
         match cmd.spawn() {
             Ok(c) => {
+                tie_to_app(&c);
                 notes.push(format!("Gmail bridge: starting on {GMAIL_BRIDGE_PORT}."));
                 if let Ok(mut pid) = state.bridge_pid.lock() {
                     *pid = Some(c.id());
@@ -557,9 +671,10 @@ fn stop_gmail_side(app: &AppHandle) {
         kill_tree(pid);
     }
     let mut cmd = Command::new("docker");
-    cmd.args(["stop", GMAIL_CONTAINER]);
+    cmd.args(["stop", "-t", "2", GMAIL_CONTAINER]);
     hidden(&mut cmd);
-    let _ = cmd.status();
+    // Docker finishes this by itself: waiting here would hold up quitting.
+    let _ = cmd.spawn();
 }
 
 /// Start AIME on this machine. Nothing happens when the app already runs it,
@@ -600,85 +715,56 @@ fn start_server(app: &AppHandle, server: &Server) -> Result<(bool, String), Stri
     }
     let target = local_target(server);
     let (host, wanted, prefix) = split_base(&target);
-    // The startup wait: a leftover server on the port is replaced at once, but a
-    // port held by a process that is still coming up gets a few seconds to
-    // answer first - closing it races with the very start it is meant to fix.
-    let mut replaced = false;
-    for attempt in 0..6 {
-        if !port_open(&host, wanted) {
-            break;
-        }
-        if health(&host, wanted, &prefix) {
-            say(format!("AIME already answers on {host}:{wanted}"));
-            return Ok((true, target));
-        }
-        if attempt < 5 {
-            thread::sleep(Duration::from_millis(800));
-        }
-    }
-    if port_open(&host, wanted) {
-        // A leftover from an earlier run (the app was killed, or the server was
-        // started by hand) holds the port without answering: with "Run AIME on
-        // this computer" on, this app owns that port and replaces it.
-        if server.server_local {
-            say(format!("replacing the server already on {host}:{wanted}"));
-            replaced = true;
-            // The killed server is recorded first: when this app started it,
-            // its child process is still tracked, and a start that overwrote
-            // that handle would leave the old chain unkillable.
-            kill_tracked_server(app);
-            close_port(wanted);
-            // Wait for the port to be released before starting on it: the
-            // killed chain takes a moment to let go, and a start against a
-            // port still held silently dies.
-            for _ in 0..20 {
-                if !port_open(&host, wanted) {
-                    break;
-                }
-                thread::sleep(Duration::from_millis(250));
+    // Something has the port. An AIME that answers is used as it is; one still
+    // coming up gets a moment to say so.
+    if !port_free(&host, wanted) {
+        for attempt in 0..3 {
+            if health(&host, wanted, &prefix) {
+                say(format!("AIME already answers on {host}:{wanted}"));
+                return Ok((true, target));
             }
-        }
-        if port_open(&host, wanted) {
-            return Err(format!("Something else is already using {host}:{wanted}."));
-        }
-    }
-    // Windows can refuse a port that sits in a reserved range (error 10013 at
-    // bind time, which the server only reports in its log) or one another
-    // process already holds: the first free, unreserved port wins. It is saved
-    // so the app and the window agree on where AIME lives. Right after a
-    // replaced server was killed its port can still look held for a moment, so
-    // the port that was just cleared is preferred over moving AIME elsewhere.
-    let mut port = wanted;
-    for _ in 0..20 {
-        if replaced && port == wanted {
-            break;
-        }
-        if !port_reserved(port) && !port_open(&host, port) {
-            break;
-        }
-        port += 1;
-    }
-    if port != wanted {
-        let mut updated = server.clone();
-        updated.url = format!("http://{host}:{port}{prefix}");
-        write_settings(app, &updated)?;
-        if let Ok(mut s) = state.server.lock() {
-            s.url = updated.url.clone();
+            if attempt < 2 {
+                thread::sleep(Duration::from_millis(600));
+            }
         }
     }
     let dir = server_dir().ok_or(
         "Cannot find the AIME source folder on this machine. Set AIME_SERVER_DIR to the aime project folder.",
     )?;
+    let cleared = clear_leftovers(&dir);
+    if cleared > 0 {
+        say(format!("ended {cleared} processes an earlier AIME left behind"));
+        for _ in 0..20 {
+            if port_free(&host, wanted) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+    // Still held (by some other program, which is not this app's to close) or
+    // reserved by Windows: AIME moves up to the next port that is free. Only for
+    // this run, so the usual port is tried first again next time.
+    let port = (wanted..wanted.saturating_add(20))
+        .find(|p| port_free(&host, *p))
+        .ok_or_else(|| format!("No free port for AIME between {wanted} and {}.", wanted.saturating_add(19)))?;
+    if port != wanted {
+        say(format!("{host}:{wanted} is taken, using {port}"));
+        if let Ok(mut s) = state.server.lock() {
+            s.url = format!("http://{host}:{port}{prefix}");
+        }
+    }
     say(format!("starting wrangler on {host}:{port} in {}", dir.display()));
-    let mut cmd = wrangler_command(&dir);
+    ensure_sign_in(&dir)?;
+    let mut cmd = wrangler_command(&dir)?;
     say(format!("running {:?}", cmd));
+    let (out, err) = log_files(app, "server.log");
     cmd.args(["dev", "--local", "--ip", &host, "--port", &port.to_string()])
         .current_dir(&dir)
         .stdin(std::process::Stdio::null())
         // The server's output goes to a log beside settings.json: when AIME does
         // not come up, the reason is written there rather than lost.
-        .stdout(log_file(app))
-        .stderr(log_file(app));
+        .stdout(out)
+        .stderr(err);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -688,41 +774,20 @@ fn start_server(app: &AppHandle, server: &Server) -> Result<(bool, String), Stri
     let url = format!("http://{host}:{port}{prefix}");
     match cmd.spawn() {
         Ok(child) => {
+            tie_to_app(&child);
             let pid = child.id();
-            say(format!("started npx as pid {pid} on {url}"));
+            say(format!("started the server as pid {pid} on {url}"));
             *state.child.lock().map_err(|_| "Server state is locked.".to_string())? = Some(child);
             *state.server_pid.lock().map_err(|_| "Server state is locked.".to_string())? = Some(pid);
             Ok((false, url))
         }
         Err(e) => {
-            // The one failure the app can report exactly: no npx on PATH, or the
-            // project folder is not runnable.
             say(format!("spawn failed: {e}"));
             Err(format!("Cannot start AIME: {e}"))
         }
     }
 }
 
-/// Kill the server this app started, whole chain (npx -> wrangler -> workerd),
-/// and forget it. Used before replacing a server that holds AIME's port.
-fn kill_tracked_server(app: &AppHandle) {
-    let state = app.state::<AppState>();
-    if let Ok(mut lock) = state.child.lock() {
-        if let Some(mut c) = lock.take() {
-            kill_tree(c.id());
-            let _ = c.wait();
-        }
-    }
-    if let Ok(mut pid) = state.server_pid.lock() {
-        *pid = None;
-    };
-}
-
-/// The command that runs wrangler. The app is often started with no PATH at
-/// all (Explorer, the Run key), so a bare "npx" may not be found: first the
-/// npx.exe that sits next to node.exe (from PATH, or the standard install),
-/// else node.exe running the project's own wrangler script. The error explains
-/// what is missing when neither exists.
 /// The address of the AIME this app runs, as settings hold it now.
 fn local_url_now(app: &AppHandle) -> String {
     let state = app.state::<AppState>();
@@ -730,48 +795,49 @@ fn local_url_now(app: &AppHandle) -> String {
     if url.is_empty() { local_target(&Server::default()) } else { url }
 }
 
-fn wrangler_command(dir: &Path) -> Command {
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Some(path) = std::env::var_os("PATH") {
-        for d in std::env::split_paths(&path) {
-            candidates.push(d.join("npx.exe"));
-        }
-    }
-    candidates.push(PathBuf::from(r"C:\Program Files\nodejs\npx.exe"));
-    if let Some(c) = candidates.into_iter().find(|c| c.is_file()) {
-        return Command::new(c);
-    }
+/// The command that runs wrangler: Node on AIME's own copy of it, by full path.
+/// Never through npx: without Node's folder on the PATH (Explorer, the Run key)
+/// it is not found, and what it cannot find here it downloads and runs.
+fn wrangler_command(dir: &Path) -> Result<Command, String> {
     let wrangler = dir.join("node_modules").join("wrangler").join("bin").join("wrangler.js");
-    let mut node: Vec<PathBuf> = Vec::new();
-    if let Some(path) = std::env::var_os("PATH") {
-        for d in std::env::split_paths(&path) {
-            node.push(d.join("node.exe"));
-        }
+    if !wrangler.is_file() {
+        return Err(format!("AIME's server is incomplete: {} is missing. Install AIME again.", wrangler.display()));
     }
-    node.push(PathBuf::from(r"C:\Program Files\nodejs\node.exe"));
-    if let Some(n) = node.into_iter().find(|n| n.is_file()) {
-        // The wrangler script has to exist for this fallback to mean anything.
-        if wrangler.is_file() {
-            let mut cmd = Command::new(n);
-            cmd.arg(wrangler);
-            return cmd;
-        }
-    }
-    Command::new("npx")
+    let node = node_exe(dir).ok_or("AIME needs Node.js and could not find it. Install it from nodejs.org, then open AIME again.")?;
+    let mut cmd = Command::new(node);
+    cmd.arg(wrangler);
+    Ok(cmd)
 }
 
-/// node.exe, for the bridge: from PATH, else the standard install. The app may
-/// be started with no PATH at all (Explorer, the Run key), so it is resolved
-/// the same way wrangler is.
-fn node_exe() -> PathBuf {
-    let mut candidates: Vec<PathBuf> = Vec::new();
+/// Node: the one shipped beside the server, else from PATH, else the standard
+/// install. The app may be started with no PATH at all.
+fn node_exe(dir: &Path) -> Option<PathBuf> {
+    let name = if cfg!(windows) { "node.exe" } else { "node" };
+    let mut candidates = vec![dir.join(name)];
     if let Some(path) = std::env::var_os("PATH") {
-        for d in std::env::split_paths(&path) {
-            candidates.push(d.join("node.exe"));
-        }
+        candidates.extend(std::env::split_paths(&path).map(|d| d.join(name)));
     }
     candidates.push(PathBuf::from(r"C:\Program Files\nodejs\node.exe"));
-    candidates.into_iter().find(|c| c.is_file()).unwrap_or_else(|| PathBuf::from("node"))
+    candidates.into_iter().find(|c| c.is_file())
+}
+
+/// A server with no password lets nobody in, the owner included. A new install
+/// gets its own random one, in the .dev.vars the server reads; one that is
+/// already set is never touched.
+fn ensure_sign_in(dir: &Path) -> Result<(), String> {
+    if dev_var(dir, "AIME_ADMIN_TOKEN").is_some() {
+        return Ok(());
+    }
+    let mut key = [0u8; 24];
+    getrandom::fill(&mut key).map_err(|e| format!("Could not make AIME's sign-in: {e}"))?;
+    let key: String = key.iter().map(|b| format!("{b:02x}")).collect();
+    let path = dir.join(".dev.vars");
+    let mut text = fs::read_to_string(&path).unwrap_or_default();
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(&format!("AIME_ADMIN_TOKEN={key}\n"));
+    fs::write(&path, text).map_err(|e| format!("Could not save AIME's sign-in in {}: {e}", path.display()))
 }
 
 /// Kill a process and everything it started. npx runs wrangler, which runs
@@ -794,10 +860,17 @@ fn kill_tree(pid: u32) {
 }
 
 fn stop_server(app: &AppHandle) {
+    // Any start still under way gives up, instead of starting AIME again.
+    app.state::<AppState>().launch.fetch_add(1, Ordering::SeqCst);
+    end_server(app);
+}
+
+/// End the server this app started, and everything it started.
+fn end_server(app: &AppHandle) {
     let state = app.state::<AppState>();
     // Runs on a graceful exit (Quit, the window closing) through RunEvent::Exit. A
-    // crash or a forced kill skips it, so the next start also clears a leftover
-    // server on its port (see the port loop in start_server).
+    // crash or a forced kill skips it: Windows then ends the server with the app
+    // (tie_to_app), and the next start clears anything left (clear_leftovers).
     let child = state.child.lock().ok().and_then(|mut c| c.take());
     let pid = state.server_pid.lock().ok().and_then(|mut p| p.take());
     // Kill the tree first (npx, wrangler, workerd), then reap the handle: a
@@ -808,12 +881,6 @@ fn stop_server(app: &AppHandle) {
     if let Some(mut c) = child {
         let _ = c.kill();
         let _ = c.wait();
-    }
-    // The tracked tree is gone, but a grandchild that detached (workerd after
-    // its node parent died) can still hold the port: one more pass at it.
-    let port = { state.server.lock().map(|s| split_base(&s.url).1).unwrap_or(DEFAULT_LOCAL_PORT) };
-    if port_open("127.0.0.1", port) {
-        close_port(port);
     }
 }
 
@@ -985,8 +1052,10 @@ pub struct ServerStatus {
 /// The sign-in for the AIME on this computer, so first-run onboarding needs
 /// nothing typed: the address, user and password come from the local install.
 #[tauri::command]
-fn get_local_sign_in() -> Option<serde_json::Value> {
-    local_sign_in().map(|(url, username, password)| {
+fn get_local_sign_in(app: AppHandle) -> Option<serde_json::Value> {
+    local_sign_in().map(|(usual, username, password)| {
+        // Where AIME is now, which is not its usual port when that was taken.
+        let url = local_url_for(&app).unwrap_or(usual);
         serde_json::json!({ "url": url, "username": username, "password": password })
     })
 }
@@ -1015,45 +1084,132 @@ fn emit_status(app: &AppHandle, status: ServerStatus) {
     let _ = app.emit("server-status", status);
 }
 
-/// Wait for the server this app started to answer /health, reporting as it
-/// goes. Runs on its own thread: starting AIME takes a few seconds.
-fn watch_start(app: AppHandle, target: String) {
-    let (host, port, prefix) = split_base(&target);
-    let deadline = Instant::now() + SERVER_SETTLE;
-    thread::spawn(move || {
-        while Instant::now() < deadline {
-            if health(&host, port, &prefix) {
-                emit_status(&app, ServerStatus { running: true, state: "up".into() });
-                // The first check after the server is up sets the unread baseline.
-                let _ = check(&app, false);
-                return;
-            }
-            // A server that died while starting (a bad config, a locked database)
-            // is reported at once rather than waited out.
-            let alive = {
-                let state = app.state::<AppState>();
-                let mut lock = match state.child.lock() {
-                    Ok(l) => l,
-                    Err(_) => return,
-                };
-                match lock.as_mut() {
-                    Some(c) => matches!(c.try_wait(), Ok(None)),
-                    None => false,
-                }
-            };
-            if !alive {
-                emit_status(&app, ServerStatus {
-                    running: false,
-                    state: "AIME stopped while starting. Open the app's log for why.".into(),
-                });
-                return;
-            }
-            thread::sleep(Duration::from_millis(600));
+/// Put the window on the app's own "AIME is starting" page.
+fn show_starting(app: &AppHandle, page: Option<u16>, target: &str, problem: &str) {
+    let (Some(port), Some(w)) = (page, app.get_webview_window("main")) else { return };
+    // The page's little server starts with the app: give it its moment, or the
+    // window lands on the browser's error page, which never retries.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !port_open("127.0.0.1", port) && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(25));
+    }
+    let page = format!("http://127.0.0.1:{port}/starting.html?target={}&problem={}", urlencode(target), urlencode(problem));
+    if let Ok(u) = tauri::Url::parse(&page) {
+        let _ = w.navigate(u);
+    }
+}
+
+/// How waiting for the server ended.
+enum Waited {
+    Up,
+    Failed(String),
+    /// A newer start, or a stop, took over.
+    GaveWay,
+}
+
+/// Wait until AIME answers on `target`. `ours` is true when this app runs it, and
+/// then a server that died or found its database locked is reported at once.
+fn wait_up(app: &AppHandle, page: Option<u16>, target: &str, turn: u64, ours: bool) -> Waited {
+    let (host, port, prefix) = split_base(target);
+    let state = app.state::<AppState>();
+    let began = Instant::now();
+    let mut told_slow = false;
+    loop {
+        if state.launch.load(Ordering::SeqCst) != turn {
+            return Waited::GaveWay;
         }
-        emit_status(&app, ServerStatus {
-            running: true,
-            state: format!("AIME is still starting on {target} - this is taking longer than usual."),
-        });
+        if health(&host, port, &prefix) {
+            return Waited::Up;
+        }
+        let tracked = state.child.lock().map(|c| c.is_some()).unwrap_or(false);
+        if ours && tracked {
+            let log = fs::read(log_path(app, "server.log")).unwrap_or_default();
+            let log = String::from_utf8_lossy(&log);
+            if log.contains("SQLITE_BUSY") || !server_running(app) {
+                return Waited::Failed(why_from_log(&log));
+            }
+        }
+        if began.elapsed() > SERVER_GIVE_UP {
+            return Waited::Failed(format!("AIME did not answer on {target}."));
+        }
+        if !told_slow && began.elapsed() > SERVER_SLOW {
+            told_slow = true;
+            show_starting(app, page, target, "This is taking longer than usual. Still waiting.");
+        }
+        thread::sleep(Duration::from_millis(150));
+    }
+}
+
+/// Bring AIME up and put the window on it. Everything slow happens here, on its
+/// own thread, so the window is there at once and says what is going on.
+/// With `run` the server is this app's to start; without, it is only waited for.
+fn bring_up(app: &AppHandle, page: Option<u16>, target: String, run: bool) {
+    let app = app.clone();
+    let turn = app.state::<AppState>().launch.fetch_add(1, Ordering::SeqCst) + 1;
+    thread::spawn(move || {
+        let state = app.state::<AppState>();
+        let (host, port, prefix) = split_base(&target);
+        // Already there: no starting page to flash past.
+        let already = !port_free(&host, port) && health(&host, port, &prefix);
+        if !already {
+            show_starting(&app, page, &target, "");
+        }
+        let _one_at_a_time = state.starting.lock();
+        let mut target = target;
+        let mut why = String::new();
+        for attempt in 1..=START_TRIES {
+            if state.launch.load(Ordering::SeqCst) != turn {
+                return;
+            }
+            if run {
+                emit_status(&app, ServerStatus { running: true, state: "starting".into() });
+                let wanted = {
+                    let s = state.server.lock().map(|s| s.clone()).unwrap_or_default();
+                    Server { url: target.clone(), ..s }
+                };
+                match start_server(&app, &wanted) {
+                    Ok((_, url)) if url != target => {
+                        // AIME had to take another port: the window follows it.
+                        target = url;
+                        show_starting(&app, page, &target, "");
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        why = e;
+                        break;
+                    }
+                }
+            }
+            match wait_up(&app, page, &target, turn, run) {
+                Waited::Up => {
+                    emit_status(&app, ServerStatus { running: true, state: "up".into() });
+                    // /shell is the page itself, without the sign-in gate: the
+                    // window's requests carry the token for all it then asks.
+                    if let (Some(w), Ok(u)) = (app.get_webview_window("main"), tauri::Url::parse(&format!("{target}{}", if run { "/shell" } else { "/" }))) {
+                        let _ = w.navigate(u);
+                    }
+                    // The first check after the server is up sets the unread baseline.
+                    let _ = check(&app, false);
+                    return;
+                }
+                Waited::GaveWay => return,
+                Waited::Failed(e) => {
+                    why = e;
+                    if !run {
+                        break;
+                    }
+                    end_server(&app);
+                    if attempt < START_TRIES {
+                        thread::sleep(Duration::from_millis(500));
+                    }
+                }
+            }
+        }
+        if why.is_empty() {
+            why = "AIME stopped while starting.".into();
+        }
+        show_starting(&app, page, &target, &format!("AIME could not start.\n{why}"));
+        emit_status(&app, ServerStatus { running: false, state: why });
     });
 }
 
@@ -1142,139 +1298,22 @@ fn open_dashboard_window(app: AppHandle, url: Option<String>, localhost_plugin: 
 }
 
 /// The work behind open_dashboard_window, callable from the tray and at startup.
+/// Returns at once with the address it is going to.
 fn open_dashboard(app: &AppHandle, url: Option<&str>, localhost_port: Option<u16>) -> Result<String, String> {
-    // Give a server this app just started up to SERVER_SETTLE to answer before
-    // the window loads it: loading early leaves the window on an error page.
-    {
-        let saved = app.state::<AppState>().server.lock().map(|s| s.clone()).unwrap_or_default();
-        let want = normalize_url(url.unwrap_or(&saved.url));
-        if saved.server_local && is_local_url(&want) && !want.is_empty() {
-            let (host, port, prefix) = split_base(&want);
-            // A dead server must not cost the user half a minute: the wait is
-            // capped at SERVER_SETTLE and polled every 300 ms.
-            let deadline = Instant::now() + SERVER_SETTLE;
-            let mut up = false;
-            while Instant::now() < deadline {
-                if health(&host, port, &prefix) {
-                    up = true;
-                    break;
-                }
-                thread::sleep(Duration::from_millis(300));
-            }
-            if !up {
-                // A window on a refused address stays refused until someone
-                // presses Refresh. The app's own retrying page is better: it
-                // says AIME is starting and goes on when it answers.
-                if let Some(p) = localhost_port {
-                    if let Some(w) = app.get_webview_window("main") {
-                        let wait = format!("starting.html?target={}&problem={}", urlencode(&want), urlencode("AIME is not answering yet."));
-                        if let Ok(u) = tauri::Url::parse(&format!("http://127.0.0.1:{p}/{wait}")) {
-                            let _ = w.navigate(u);
-                            return Ok(want);
-                        }
-                    }
-                }
-            }
-        }
-    }
+    let saved = app.state::<AppState>().server.lock().map(|s| s.clone()).unwrap_or_default();
     let typed = normalize_url(url.unwrap_or(""));
-    let target = if typed.is_empty() {
-        let state = app.state::<AppState>();
-        let s = state.server.lock().map(|s| s.clone()).unwrap_or_default();
-        normalize_url(&s.url)
-    } else {
-        typed
-    };
+    let target = if typed.is_empty() { normalize_url(&saved.url) } else { typed };
     if target.is_empty() {
         show_main(app);
         return Err("Set your AIME server address first.".into());
     }
-    let w = app.get_webview_window("main").ok_or("No window to load the dashboard in.")?;
-    let (host, port, prefix) = split_base(&target);
-    let (retry_host, retry_prefix) = (host.clone(), prefix.clone());
     if target.starts_with("http://") && is_local_url(&target) {
-        if !health(&host, port, &prefix) {
-            let saved = {
-                let state = app.state::<AppState>();
-                let s = state.server.lock().map(|s| s.clone()).unwrap_or_default();
-                // With "Run AIME on this computer" on, this address is the local
-                // server's, whatever port it names: close anything else on that
-                // port and start AIME there.
-                if s.server_local {
-                    Server { url: target.clone(), ..s }
-                } else {
-                    s
-                }
-            };
-            let mut problem = String::new();
-            if saved.server_local && port_open(&host, port) {
-                // A server left over from an earlier run holds the port; the one
-                // this app runs replaces it.
-                close_port(port);
-            }
-            let mut serve_at = target.clone();
-            if !port_open(&host, port) {
-                match start_server(app, &saved) {
-                    Ok((false, url)) => {
-                        // The server may have settled on another port than the
-                        // saved one: the window waits on where it actually is.
-                        serve_at = url.clone();
-                        watch_start(app.clone(), url);
-                    }
-                    Ok((true, url)) => serve_at = url,
-                    Err(e) => problem = e,
-                }
-            }
-            let target = serve_at;
-            // The waiting page is a convenience, not the point: once AIME is
-            // starting, the window goes there and the page loads AIME when it
-            // answers. If the page cannot be served (or the address does not
-            // parse) a refused window would stay refused, so AIME's own address
-            // is the fallback - it answers as soon as the server is up.
-            if localhost_port.is_some() {
-                let wait = format!(
-                    "starting.html?target={}&problem={}",
-                    urlencode(&target),
-                    urlencode(&problem)
-                );
-                let port = localhost_port.unwrap_or_else(default_localhost_port);
-                if let Ok(parsed) = tauri::Url::parse(&format!("http://127.0.0.1:{port}/{wait}")) {
-                    if w.navigate(parsed).is_ok() {
-                        return Ok(target);
-                    }
-                }
-            }
-            // Nothing answered yet: retry AIME's address in the window until it
-            // does, so a slow or failed start is a wait, not a dead page the
-            // user has to refresh.
-            let app = app.clone();
-            let (rhost, rport, rprefix) = (retry_host, port, retry_prefix);
-            thread::spawn(move || {
-                for _ in 0..100 {
-                    if health(&rhost, rport, &rprefix) {
-                        if let Some(w) = app.get_webview_window("main") {
-                            if let Ok(u) = tauri::Url::parse(&format!("http://{rhost}:{rport}{rprefix}/")) {
-                                let _ = w.navigate(u);
-                            }
-                        }
-                        return;
-                    }
-                    thread::sleep(Duration::from_millis(1000));
-                }
-            });
-            if let Ok(parsed) = tauri::Url::parse(&format!("http://{host}:{port}{prefix}/")) {
-                w.navigate(parsed).map_err(|e| format!("Cannot load {target}: {e}"))?;
-            }
-            return Ok(target);
-        }
-        // Up: go straight to the page, keeping any path prefix.
-        let parsed = tauri::Url::parse(&format!("http://{host}:{port}{prefix}/"))
-            .map_err(|e| format!("That is not a valid address: {e}"))?;
-        w.navigate(parsed).map_err(|e| format!("Cannot load {target}: {e}"))?;
+        bring_up(app, localhost_port, target.clone(), saved.server_local);
         return Ok(target);
     }
     // A non-local server: AIME on the internet (or a server this app does not
     // run). Nothing to start, so go straight there.
+    let w = app.get_webview_window("main").ok_or("No window to load the dashboard in.")?;
     let parsed = tauri::Url::parse(&target).map_err(|e| format!("That is not a valid address: {e}"))?;
     w.navigate(parsed).map_err(|e| format!("Cannot load {target}: {e}"))?;
     Ok(target)
@@ -1339,18 +1378,20 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "server" => {
                 if server_running(app) {
-                    stop_server(app);
-                    emit_status(app, ServerStatus { running: false, state: "stopped".into() });
+                    // On its own thread: ending a process tree takes a moment,
+                    // and this one draws the window.
+                    let app = app.clone();
+                    thread::spawn(move || {
+                        stop_server(&app);
+                        emit_status(&app, ServerStatus { running: false, state: "stopped".into() });
+                    });
                 } else {
                     let saved = {
                         let state = app.state::<AppState>();
                         state.server.lock().map(|s| s.clone()).unwrap_or_default()
                     };
-                    match start_server(app, &saved) {
-                        Ok((true, _)) => emit_status(app, ServerStatus { running: true, state: "up".into() }),
-                        Ok((false, url)) => watch_start(app.clone(), url),
-                        Err(e) => emit_status(app, ServerStatus { running: false, state: e }),
-                    }
+                    let page = *app.state::<Option<u16>>().inner();
+                    bring_up(app, page, local_target(&saved), true);
                 }
             }
             "quit" => app.exit(0),
@@ -1395,18 +1436,23 @@ pub fn run() {
                                 if let Ok(web) = core.cast::<ICoreWebView2_2>() {
                                     if let Ok(filter) = web.AddWebResourceRequestedFilter(&HSTRING::from("*"), webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL) {
                                         let _ = filter;
-                                        let local = local_url_for(&app);
-                                        let token = local_sign_in().map(|l| l.2);
+                                        // Read from disk once, the first time it is there.
+                                        let token: std::cell::OnceCell<String> = std::cell::OnceCell::new();
                                         let mut token_out: i64 = 0;
                                         let _ = web.add_WebResourceRequested(&WebResourceRequestedEventHandler::create(Box::new(move |_sender, args| {
-                                            if let (Some(args), Some(local), Some(token)) = (args, local.as_ref(), token.as_ref()) {
+                                            // Asked each time: AIME may have had to take another port.
+                                            if let (Some(args), Some(local)) = (args, local_url_for(&app)) {
                                                 // The URI is an out parameter in these bindings.
                                                 // The request's own Uri (the event args hold it through Request()).
                                                 if let Ok(req) = args.Request() {
                                                     let mut uri = PWSTR::null();
                                                     if req.Uri(&mut uri).is_ok() && !uri.is_null() {
                                                         let url = uri.to_string().unwrap_or_default();
-                                                        if url.starts_with(local.as_str()) {
+                                                        if under(&url, &local) {
+                                                            if token.get().is_none() {
+                                                                if let Some(l) = local_sign_in() { let _ = token.set(l.2); }
+                                                            }
+                                                            let Some(token) = token.get() else { return Ok(()) };
                                                             if let Ok(headers) = req.Headers() {
                                                                 let _ = headers.SetHeader(&HSTRING::from("Authorization"), &HSTRING::from(format!("Bearer {token}")));
                                                             }
@@ -1438,6 +1484,8 @@ pub fn run() {
                 server_pid: Mutex::new(None),
                 gateway_pid: Mutex::new(None),
                 bridge_pid: Mutex::new(None),
+                starting: Mutex::new(()),
+                launch: AtomicU64::new(0),
             });
             // The app's own little server for ../src (the setup page and the
             // "AIME is starting" page), on a free port: it is registered here so
@@ -1452,23 +1500,15 @@ pub fn run() {
             } else {
                 None
             };
+            // On 127.0.0.1 by name, because that is where the window looks for it:
+            // left to "localhost", Windows may put it on ::1 only, and then the
+            // starting page is itself refused.
             if let Some(p) = port {
                 app.handle()
-                    .plugin(tauri_plugin_localhost::Builder::new(p).build())
+                    .plugin(tauri_plugin_localhost::Builder::new(p).host("127.0.0.1").build())
                     .map_err(|e| e.to_string())?;
             }
             app.manage(port);
-            // The plugin's server runs on its own thread: give it the moment it
-            // needs to listen, so the window's first request always lands.
-            if let Some(p) = port {
-                for _ in 0..50 {
-                    if port_open("127.0.0.1", p) {
-                        break;
-                    }
-                    thread::sleep(Duration::from_millis(100));
-                }
-            }
-
             build_tray(&handle)?;
             // When the app runs AIME itself, the server starts with the app - at
             // sign-in too, since sign-in is when the Run key launches it. This is
@@ -1480,39 +1520,23 @@ pub fn run() {
                 if std::env::var_os("AIME_SERVER_FOREGROUND").is_some() {
                     eprintln!("aime-desktop: server_dir={:?}", server_dir());
                 }
-                let saved = {
+                // Straight to AIME, by way of the starting page. Nothing here
+                // waits: the window is on screen while the server comes up.
+                let target = {
                     let state = handle.state::<AppState>();
-                    state.server.lock().map(|s| s.clone()).unwrap_or_default()
+                    let t = state.server.lock().map(|s| local_target(&s)).unwrap_or_default();
+                    t
                 };
-                match start_server(&handle, &saved) {
-                    Ok((false, url)) => watch_start(handle.clone(), url),
-                    Ok((true, _)) => emit_status(&handle, ServerStatus { running: true, state: "up".into() }),
-                    Err(e) => emit_status(&handle, ServerStatus { running: false, state: e }),
-                }
+                bring_up(&handle, port, target, true);
                 // Gmail's side (gateway, Gmail server, bridge) comes up with the
-                // app too, so a reboot leaves nothing to start by hand - but on
-                // its own thread: each docker step can take seconds, and the
-                // window should not wait for mail plumbing to show the page.
+                // app too, so a reboot leaves nothing to start by hand. On its
+                // own: Docker can take half a minute, and AIME does not need it.
                 let gmail = handle.clone();
                 thread::spawn(move || {
                     for note in start_gmail_side(&gmail) {
                         eprintln!("aime-desktop: {note}");
                     }
                 });
-                // Already connected: the window opens on AIME, not on setup. The
-                // first run (nothing saved) keeps the Get Started page. The
-                // window loads AIME itself and the page asks for the sign-in,
-                // so the local one is handed over as an event once it exists.
-                let configured = {
-                    let state = handle.state::<AppState>();
-                    state.server.lock().map(|s| !s.url.is_empty()).unwrap_or(false)
-                };
-                if configured {
-                    let url = local_sign_in().map(|l| l.0);
-                    if let Err(e) = open_dashboard(&handle, url.as_deref(), port) {
-                        eprintln!("aime-desktop: could not open AIME: {e}");
-                    }
-                }
             } else if std::env::var_os("AIME_SERVER_FOREGROUND").is_some() {
                 // Set by run_server(): say why no server is started, in the log.
                 eprintln!("aime-desktop: server_local is off in settings.json - nothing to run");
@@ -1582,7 +1606,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn server_dir_skips_a_folder_that_is_not_the_real_aime() {
         // Both folders have a wrangler.jsonc; only the full project is AIME.
         // The old bare copy (an early src/index.js) must not be picked: the
@@ -1609,6 +1632,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    #[test]
     fn local_target_falls_back_to_the_default_port() {
         let mut s = Server::default();
         assert_eq!(local_target(&s), format!("http://127.0.0.1:{DEFAULT_LOCAL_PORT}"));
@@ -1625,16 +1649,48 @@ mod tests {
     }
 
     #[test]
-    fn one_port_decides_both_the_server_and_the_window() {
-        // The bug this guards: the port was chosen, saved, and then the window
-        // loaded the address read BEFORE the choice. Whatever port the start
-        // settles on, the address handed back must name that same port.
-        let chosen = 7931;
-        let url = format!("http://127.0.0.1:{chosen}");
-        let (host, port, _) = split_base(&url);
-        assert_eq!(host, "127.0.0.1");
-        assert_eq!(port, chosen);
-        // And the saved address parses back to the same port.
-        assert_eq!(split_base(&normalize_url(&url)).1, chosen);
+    fn a_new_install_gets_one_password_and_keeps_it() {
+        let dir = std::env::temp_dir().join(format!("aime-key-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(".dev.vars"), "EMAIL_SECRET=abc").unwrap();
+        ensure_sign_in(&dir).unwrap();
+        let key = dev_var(&dir, "AIME_ADMIN_TOKEN").unwrap();
+        assert_eq!(key.len(), 48);
+        assert_eq!(dev_var(&dir, "EMAIL_SECRET").as_deref(), Some("abc"));
+        ensure_sign_in(&dir).unwrap();
+        assert_eq!(dev_var(&dir, "AIME_ADMIN_TOKEN").unwrap(), key);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_held_port_is_not_free() {
+        let held = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = held.local_addr().unwrap().port();
+        assert!(!port_free("127.0.0.1", port));
+        drop(held);
+        assert!(port_free("127.0.0.1", port));
+    }
+
+    #[test]
+    fn the_sign_in_only_goes_to_this_server() {
+        assert!(under("http://127.0.0.1:7928/api", "http://127.0.0.1:7928"));
+        assert!(under("http://127.0.0.1:7928", "http://127.0.0.1:7928"));
+        assert!(!under("http://127.0.0.1:79281/api", "http://127.0.0.1:7928"));
+        assert!(!under("http://127.0.0.1:7928.example.com/", "http://127.0.0.1:7928"));
+    }
+
+    #[test]
+    fn only_a_server_from_this_folder_is_a_leftover() {
+        let dir = Path::new(r"\\?\C:\Apps\AIME Desktop\aime-server");
+        assert!(path_inside(r"c:\apps\aime desktop\aime-server\node_modules\workerd.exe", dir));
+        assert!(!path_inside(r"C:\Apps\AIME Desktop\aime-server-old\workerd.exe", dir));
+        assert!(!path_inside(r"C:\LuminaBuild\blocks-lounge\node_modules\workerd.exe", dir));
+    }
+
+    #[test]
+    fn the_log_gives_the_reason_not_the_noise() {
+        let log = "\u{1b}[33mWARNING\u{1b}[0m AI bindings\nError: Request was cancelled.\n    at foo\n\u{1b}[31mworkerd: SQLITE_BUSY: database is locked\u{1b}[0m\n";
+        assert_eq!(why_from_log(log), "workerd: SQLITE_BUSY: database is locked");
+        assert_eq!(why_from_log("one\ntwo\n"), "one\ntwo");
     }
 }

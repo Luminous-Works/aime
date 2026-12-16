@@ -26,12 +26,18 @@ Settings are stored in this machine's app config folder as `settings.json`:
 puts the app in the HKCU Run key. The local server's output goes to `server.log`
 next to `settings.json`, which is where to look when AIME does not come up.
 
-The local server is `npx wrangler dev --local` from the AIME project folder. The
-app finds that folder by looking for `wrangler.jsonc` near itself (the default
-port is 7928, since Windows' WSL/Hyper-V reserved ranges can claim 8787). Set
-`AIME_SERVER_DIR` to the project folder if it lives somewhere else. Starting
-the server takes a few seconds; the window shows an "AIME is starting" page
-from the app's own local server (port 1430) and goes on to AIME when it answers.
+The local server is AIME's own copy of wrangler (`wrangler dev --local`), run by
+the `node.exe` shipped beside it, or an installed Node. The app looks for the
+server in `aime-server` beside itself first, then for an AIME project folder
+nearby; set `AIME_SERVER_DIR` to choose one. A new install gets its own random
+sign-in key the first time it starts.
+
+The window is on screen at once, on an "AIME is starting" page (served by the app
+on 127.0.0.1, port 1430 or the next free one), and moves to AIME when it answers.
+The usual port is 7928. If another program has it, AIME takes the next free one
+for that run. If the database is locked by a server left over from a crash, the
+app ends that server and tries again, up to three times; after that the page says
+what the log says.
 
 The password is only ever sent to your server as HTTP Basic auth.
 
@@ -51,7 +57,7 @@ Point it at a running AIME (for example `npx wrangler dev` in the project root o
 ## Build an installer
 
 ```powershell
-npm run build   # tauri build -> src-tauri/target/release/bundle
+npm run build   # stages the server, then builds src-tauri/target/release/bundle
 ```
 
 On Windows that produces an NSIS installer and an `.msi`, installed per user.

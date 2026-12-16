@@ -3,3 +3,5 @@ src-tauri/target/
 src-tauri/gen/
 package-lock.json
 src-tauri/aime-server/
+# An old staged copy set aside because it held private data.
+src-tauri/aime-server-kept-*/
