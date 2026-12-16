@@ -11,8 +11,9 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GmailTokenStore"] }],
   "vars": {
-    // Set to the deployed /callback URL, e.g. https://aime-gmail.<account>.workers.dev/callback
-    "GOOGLE_REDIRECT_URI": "http://127.0.0.1:8795/callback"
+    // The deployed /callback URL; Google sends the sign-in back here.
+    // For local dev, override with --var GOOGLE_REDIRECT_URI:http://127.0.0.1:8831/callback
+    "GOOGLE_REDIRECT_URI": "https://aime-gmail.tyrone-luminousworksllc.workers.dev/callback"
   }
   // Secrets: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TOKEN_KEY, MCP_BEARER
   // (wrangler secret put <NAME>). TOKEN_KEY encrypts stored refresh tokens;
