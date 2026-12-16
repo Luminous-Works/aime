@@ -43,10 +43,18 @@ export async function listMessages(token, { query = "", limit = 10 } = {}) {
   if (query) q.set("q", query);
   const ids = await call(token, "/messages?" + q.toString());
   if (!ids.ok) return ids;
+  // The id list, then every message at once: one round trip each in sequence
+  // took ~200ms per message (list 25 = 5s). Google asks for modest
+  // concurrency; 5 at a time keeps a full page near a second.
+  const ids2 = (ids.data.messages || []).slice(0, n);
   const out = [];
-  for (const m of (ids.data.messages || []).slice(0, n)) {
-    const one = await call(token, "/messages/" + m.id + "?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject&metadataHeaders=Date");
-    if (one.ok) out.push(row(one.data));
+  for (let i = 0; i < ids2.length; i += 5) {
+    const batch = await Promise.all(
+      ids2.slice(i, i + 5).map((m) =>
+        call(token, "/messages/" + m.id + "?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject&metadataHeaders=Date").then((one) => (one.ok ? row(one.data) : null))
+      )
+    );
+    for (const r of batch) if (r) out.push(r);
   }
   return { ok: true, messages: out };
 }
