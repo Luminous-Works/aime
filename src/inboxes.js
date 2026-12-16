@@ -184,11 +184,11 @@ export async function readFromAccount(db, account, call, { id, read, find }) {
   return call({ server: account.server, tool, args });
 }
 
-export async function sendFromAccount(db, account, call, { to, subject, body }) {
+export async function sendFromAccount(db, account, call, { to, subject, body, in_reply_to }) {
   if (account.kind === CREW_KINDS) return { ok: false, error: "use the crew mail send route for agent mailboxes" };
   if (!account.enabled || !account.server || !account.send_tool) return { ok: false, error: "account has no send tool" };
   // Same as loadInbox: the send tool is addressed by the account's email.
-  return call({ server: account.server, tool: account.send_tool, args: { account: account.address, to, subject, body } });
+  return call({ server: account.server, tool: account.send_tool, args: { account: account.address, to, subject, body, ...(account.kind === "mail" && in_reply_to ? { in_reply_to } : {}) } });
 }
 
 // ---- HTTP routes: /api/inboxes ----

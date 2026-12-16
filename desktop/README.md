@@ -32,6 +32,12 @@ server in `aime-server` beside itself first, then for an AIME project folder
 nearby; set `AIME_SERVER_DIR` to choose one. A new install gets its own random
 sign-in key the first time it starts.
 
+People's own mailboxes go through a small helper (`scripts/mail-hub.mjs`, port
+7932 or the next free one) that the app starts and stops. It holds the mail
+passwords: encrypted, in `mail/` beside `settings.json`, with a key that Windows
+locks to the person's account. They are never in AIME's database. What it prints
+is in `mail.log`.
+
 The window is on screen at once, on an "AIME is starting" page (served by the app
 on 127.0.0.1, port 1430 or the next free one), and moves to AIME when it answers.
 The usual port is 7928. If another program has it, AIME takes the next free one

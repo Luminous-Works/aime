@@ -19,6 +19,7 @@ import { serveMcp, listServers, scopedTools, runTool, resultText } from "./mcp.j
 import { CONNECTORS } from "./connectors-catalog.js";
 import { TEMPLATES } from "./templates.js";
 import { serveInboxes } from "./inboxes.js";
+import { mailCall, serveMailboxes } from "./mailhub.js";
 import { serveDesk, ensureDesk, sweepLabels } from "./desk.js";
 import { renderManual } from "./manual.js";
 import { serveVoice } from "./voice.js";
@@ -402,11 +403,13 @@ export default {
         }
         return serveMcp(request, env, url, who);
       }
+      // The owner's own mail, added with an address and a password (src/mailhub.js).
+      if (url.pathname === "/api/mailboxes" || url.pathname.startsWith("/api/mailboxes/")) return serveMailboxes(request, env, url, who, agents);
       // Inboxes: an agent sees only its own mailbox; accounts are owner-managed.
       if (url.pathname.startsWith("/api/inboxes")) {
         const me = who.role === "owner" ? "owner" : who.name || "";
         await ensureDesk(env.DB);
-        return serveInboxes(request, env, url, who, agents, (c) => runTool(env.DB, env, { agent: me, server: c.server, tool: c.tool, args: c.args }));
+        return serveInboxes(request, env, url, who, agents, (c) => mailCall(env, c, () => runTool(env.DB, env, { agent: me, server: c.server, tool: c.tool, args: c.args })));
       }
       // The desk: Inbox/Triage/Daily Brief over every inbox, colour labels, address book.
  // The letter templates the console offers in compose (src/templates.js).
@@ -416,7 +419,7 @@ export default {
  }
       if (url.pathname.startsWith("/api/desk")) {
         const me = who.role === "owner" ? "owner" : who.name || "";
-        return serveDesk(request, env, url, who, agents, (c) => runTool(env.DB, env, { agent: me, server: c.server, tool: c.tool, args: c.args }));
+        return serveDesk(request, env, url, who, agents, (c) => mailCall(env, c, () => runTool(env.DB, env, { agent: me, server: c.server, tool: c.tool, args: c.args })));
       }
       if (who.role !== "owner") return new Response("forbidden", { status: 403 });
       if (url.pathname.startsWith("/api/settings")) return serveSettings(request, env, url);
@@ -433,6 +436,6 @@ export default {
   // The sweep on a timer (wrangler.jsonc "triggers"): every label is searched
   // for across every inbox, in the background, with nobody asking.
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(sweepLabels(env, () => {}).then((r) => console.log(`[aime] sweep done: ${JSON.stringify(r)}`)));
+    ctx.waitUntil(sweepLabels(env, (c) => mailCall(env, c)).then((r) => console.log(`[aime] sweep done: ${JSON.stringify(r)}`)));
   },
 };

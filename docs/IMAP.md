@@ -1,5 +1,9 @@
 # IMAP inboxes: any mail account, through one server
 
+**In AIME Desktop you do not need this page.** Accounts -> Add your mail takes an
+address and a password (`scripts/mail-hub.mjs`). What follows is the older way,
+for running a connector by hand.
+
 `scripts/imap-mcp.mjs` is AIME's generic mail connector. Gmail has its own
 server, but Proton (through Proton Bridge), Fastmail, Zoho, Outlook (with an
 app password) and self-hosted servers all speak plain IMAP/SMTP, and AIME's

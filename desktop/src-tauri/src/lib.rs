@@ -79,6 +79,8 @@ struct AppState {
     /// The Gmail side this app started (see start_gmail_side), stopped with it.
     gateway_pid: Mutex<Option<u32>>,
     bridge_pid: Mutex<Option<u32>>,
+    /// The mail helper (scripts/mail-hub.mjs) and the port it is on.
+    mail_hub: Mutex<Option<(Child, u16)>>,
     /// One start at a time: two would fight over the port and the database.
     starting: Mutex<()>,
     /// Goes up with every start and every stop. A start that sees it move on
@@ -677,6 +679,119 @@ fn stop_gmail_side(app: &AppHandle) {
     let _ = cmd.spawn();
 }
 
+// ---------- people's own mailboxes: the mail helper ----------
+
+/// The port the mail helper usually has. src/mailhub.js looks here when it is
+/// not told otherwise.
+const MAIL_HUB_PORT: u16 = 7932;
+
+/// Lock bytes to this Windows account (DPAPI), or unlock them. What one person
+/// locks, another account - or another computer with a copy of the file - cannot
+/// read. None when Windows says no.
+#[cfg(windows)]
+fn for_this_user(bytes: &[u8], lock: bool) -> Option<Vec<u8>> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Cryptography::{
+        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+    let input = CRYPT_INTEGER_BLOB { cbData: bytes.len() as u32, pbData: bytes.as_ptr() as *mut u8 };
+    let mut output = CRYPT_INTEGER_BLOB::default();
+    unsafe {
+        if lock {
+            CryptProtectData(&input, PCWSTR::null(), None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut output).ok()?;
+        } else {
+            CryptUnprotectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut output).ok()?;
+        }
+        let out = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+        let _ = LocalFree(Some(HLOCAL(output.pbData as *mut core::ffi::c_void)));
+        Some(out)
+    }
+}
+
+/// Elsewhere the file's own permissions are the lock (see mail_key).
+#[cfg(not(windows))]
+fn for_this_user(bytes: &[u8], _lock: bool) -> Option<Vec<u8>> {
+    Some(bytes.to_vec())
+}
+
+/// The key the saved mail passwords are encrypted with, as hex: made once, kept
+/// in `dir`, locked to this user.
+fn mail_key(dir: &Path) -> Result<String, String> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let path = dir.join("key.bin");
+    if let Ok(saved) = fs::read(&path) {
+        match for_this_user(&saved, false) {
+            Some(key) if key.len() == 32 => return Ok(key.iter().map(|b| format!("{b:02x}")).collect()),
+            // Not this user's any more (a copied folder): kept aside, and a new
+            // one made. Accounts then asks for those passwords again.
+            _ => { let _ = fs::rename(&path, dir.join("key.old")); }
+        }
+    }
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).map_err(|e| e.to_string())?;
+    let locked = for_this_user(&key, true).ok_or("Windows could not protect the key")?;
+    fs::write(&path, locked).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+    }
+    Ok(key.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Start the mail helper if it is not running, and say which port it is on. AIME
+/// works without it (only adding and reading own mailboxes does not), so a
+/// failure is reported and never stops the start.
+fn start_mail_hub(app: &AppHandle, dir: &Path) -> Result<u16, String> {
+    let state = app.state::<AppState>();
+    let mut hub = state.mail_hub.lock().map_err(|_| "Mail helper state is locked.")?;
+    if let Some((child, port)) = hub.as_mut() {
+        if matches!(child.try_wait(), Ok(None)) {
+            return Ok(*port);
+        }
+    }
+    let script = dir.join("scripts").join("mail-hub.mjs");
+    if !script.is_file() {
+        return Err(format!("{} is missing", script.display()));
+    }
+    let node = node_exe(dir).ok_or("Node was not found")?;
+    let admin = dev_var(dir, "AIME_ADMIN_TOKEN").ok_or("AIME has no sign-in yet")?;
+    let data = log_path(app, "mail");
+    let key = mail_key(&data)?;
+    let port = (MAIL_HUB_PORT..MAIL_HUB_PORT + 20).find(|p| port_free("127.0.0.1", *p)).ok_or("no free port")?;
+    let (out, err) = log_files(app, "mail.log");
+    let mut cmd = Command::new(node);
+    cmd.arg(&script)
+        .args(["--port", &port.to_string(), "--data"])
+        .arg(&data)
+        .current_dir(dir)
+        // In the environment, not on the command line, where every program sees it.
+        .env("AIME_ADMIN_TOKEN", admin)
+        .env("AIME_MAIL_KEY", key)
+        .stdin(std::process::Stdio::null())
+        .stdout(out)
+        .stderr(err);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let child = cmd.spawn().map_err(|e| e.to_string())?;
+    tie_to_app(&child);
+    *hub = Some((child, port));
+    Ok(port)
+}
+
+fn stop_mail_hub(app: &AppHandle) {
+    let hub = app.state::<AppState>().mail_hub.lock().ok().and_then(|mut h| h.take());
+    if let Some((mut child, _)) = hub {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
 /// Start AIME on this machine. Nothing happens when the app already runs it,
 /// when something else answers on the port (a server started by hand), or when
 /// the AIME source cannot be found - the caller reports the last two.
@@ -721,6 +836,12 @@ fn start_server(app: &AppHandle, server: &Server) -> Result<(bool, String), Stri
         for attempt in 0..3 {
             if health(&host, wanted, &prefix) {
                 say(format!("AIME already answers on {host}:{wanted}"));
+                // Started by something else: it looks for the helper on its usual port.
+                if let Some(dir) = server_dir() {
+                    if let Err(e) = start_mail_hub(app, &dir) {
+                        say(format!("mail helper not started: {e}"));
+                    }
+                }
                 return Ok((true, target));
             }
             if attempt < 2 {
@@ -756,9 +877,18 @@ fn start_server(app: &AppHandle, server: &Server) -> Result<(bool, String), Stri
     say(format!("starting wrangler on {host}:{port} in {}", dir.display()));
     ensure_sign_in(&dir)?;
     let mut cmd = wrangler_command(&dir)?;
+    let mut hub_var = None;
     say(format!("running {:?}", cmd));
+    match start_mail_hub(app, &dir) {
+        Ok(hub) => {
+            say(format!("mail helper on {hub}"));
+            hub_var = Some(format!("AIME_MAILHUB:http://127.0.0.1:{hub}"));
+        }
+        Err(e) => say(format!("mail helper not started: {e}")),
+    }
     let (out, err) = log_files(app, "server.log");
     cmd.args(["dev", "--local", "--ip", &host, "--port", &port.to_string()])
+        .args(hub_var.iter().flat_map(|v| ["--var", v.as_str()]))
         .current_dir(&dir)
         .stdin(std::process::Stdio::null())
         // The server's output goes to a log beside settings.json: when AIME does
@@ -1484,6 +1614,7 @@ pub fn run() {
                 server_pid: Mutex::new(None),
                 gateway_pid: Mutex::new(None),
                 bridge_pid: Mutex::new(None),
+                mail_hub: Mutex::new(None),
                 starting: Mutex::new(()),
                 launch: AtomicU64::new(0),
             });
@@ -1579,6 +1710,7 @@ pub fn run() {
                 // The window is gone: the server this app started goes with it,
                 // so nothing is left holding the port (and the database) behind.
                 stop_server(app);
+                stop_mail_hub(app);
                 stop_gmail_side(app);
             }
         });
@@ -1659,6 +1791,18 @@ mod tests {
         assert_eq!(dev_var(&dir, "EMAIL_SECRET").as_deref(), Some("abc"));
         ensure_sign_in(&dir).unwrap();
         assert_eq!(dev_var(&dir, "AIME_ADMIN_TOKEN").unwrap(), key);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_mail_key_is_made_once_and_is_never_on_disk_as_is() {
+        let dir = std::env::temp_dir().join(format!("aime-mailkey-test-{}", std::process::id()));
+        let key = mail_key(&dir).unwrap();
+        assert_eq!(key.len(), 64);
+        assert_eq!(mail_key(&dir).unwrap(), key);
+        // A key that cannot be read back is replaced, not fatal.
+        std::fs::write(dir.join("key.bin"), b"junk").unwrap();
+        assert_ne!(mail_key(&dir).unwrap(), key);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
