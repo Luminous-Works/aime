@@ -12,11 +12,9 @@ export const COMMS_VIEW =
   '<section class="view" id="v-comms">\n' +
   '  <div class="deskhead"><div><h2>Crew mail</h2><div class="sub">Every mailbox of the crew, and what each one said.</div></div><div class="metaline" id="commsMeta"></div></div>\n' +
   '  <div class="tabs" id="mtabs"></div>\n' +
+  '  <div class="mbar"><button class="btn ghost" id="onlynew">Show new only</button><button class="btn ghost" id="markall">Mark all read</button><button class="btn red" id="delSel" disabled>Delete selected</button></div>\n' +
   '  <div class="grid2">\n' +
-  '    <div>\n' +
-  '      <div class="mbar"><button class="btn ghost" id="onlynew">Show new only</button><button class="btn ghost" id="markall">Mark all read</button><button class="btn red" id="delSel" disabled>Delete selected</button></div>\n' +
-  '      <div class="mail" id="mlist"></div>\n' +
-  '    </div>\n' +
+  '    <div class="mail" id="mlist"></div>\n' +
   '    <div class="read" id="mread"><div class="empty">Pick a letter to read it here.</div></div>\n' +
   '  </div>\n' +
   '  <div class="card" style="margin-top:18px">\n' +
@@ -38,6 +36,19 @@ export const COMMS_SCRIPT = [
   '  var b = document.getElementById(\'delSel\');',
   '  if (b) { b.disabled = !n; b.textContent = n ? \'Delete selected (\' + n + \')\' : \'Delete selected\'; }',
   '}',
+  '// A letter body as the reader shows it: escaped text with its own line breaks, and a',
+  '// connector placeholder like "[image: image.png]" turned into a plain attachment',
+  '// line. Nothing is embedded: the mail connectors deliver text only, so an image is',
+  '// named, not pretended.',
+  'function letterBody(text) {',
+  '  return esc(text)',
+  '    .split(/\\n/)',
+  '    .map(function (line) {',
+  '      var m = /^\\s*\\[(image|attachment):?\\s*([^\\]]*)\\]\\s*$/i.exec(line);',
+  '      return m ? \'<div class="latt">\' + (m[1].toLowerCase() === \'image\' ? \'Image\' : \'Attachment\') + \': \' + esc(m[2] || \'unnamed\') + \' (not shown)</div>\' : line;',
+  '    })',
+  '    .join(\'\\n\');',
+  '}',
   '// One letter, full: header lines, then the body with its own line breaks.',
   'function openLetter(id) {',
   '  var m = commsRows.filter(function (r) { return String(r.id) === String(id); })[0];',
@@ -45,8 +56,8 @@ export const COMMS_SCRIPT = [
   '  if (!m || !rd) return;',
   '  commsOpen = m.id;',
   '  rd.innerHTML = \'<div class="lh"><div class="ls">\' + esc(m.subject || \'(no subject)\') + \'</div>\'',
-  '    + \'<div class="lm">\' + (m.direction === \'in\' ? \'From \' : \'To \') + esc(m.peer) + \' · \' + esc(m.mailbox) + \' · \' + esc(String(m.created_at || \'\')) + \'</div></div>\'',
-  '    + \'<div class="lb">\' + esc(String(m.body || \'\')).replace(/\\\\n/g, \'<br>\') + \'</div>\'',
+  '    + \'<div class="lm">\' + (m.direction === \'in\' ? \'From \' : \'To \') + esc(m.peer) + \' · \' + esc(m.mailbox) + \' · \' + ago(m.created_at) + \'</div></div>\'',
+  '    + \'<div class="lb">\' + letterBody(String(m.body || \'\')) + \'</div>\'',
   '    + \'<div class="lfoot"><button class="btn red" id="delOne">Delete this letter</button></div>\';',
   '  document.getElementById(\'delOne\').onclick = function () { deleteLetters([m.id]); };',
   '  Array.prototype.forEach.call(document.querySelectorAll(\'#mlist .m\'), function (el) { el.classList.toggle(\'on\', String(el.dataset.id) === String(m.id)); });',
@@ -73,18 +84,21 @@ export const COMMS_SCRIPT = [
   '    document.getElementById(\'onlynew\').textContent = onlyNew ? \'Show everything\' : \'Show new only (\' + nNew + \')\';',
   '    document.getElementById(\'mtabs\').innerHTML = AG.map(function (n) {',
   '      var c = lastMail.filter(function (m) { return m.mailbox === n && isNew(m, n); }).length;',
-  '      return \'<button class="tab\' + (n === mbox ? \' on\' : \'\') + \'\" data-n=\"\' + n + \'\">\' + n + (c ? \'<span class="badge">\' + c + \'</span>\' : \'\') + \'</button>\';',
+  '      return \'<button class="tab\' + (n === mbox ? \' on\' : \'\') + \'\" data-n="\' + n + \'\">\' + n + (c ? \'<span class="badge">\' + c + \'</span>\' : \'\') + \'</button>\';',
   '    }).join(\'\');',
   '    Array.prototype.forEach.call(document.querySelectorAll(\'#mtabs .tab\'), function (b) { b.onclick = function () { mbox = b.dataset.n; commsOpen = 0; commsSel = {}; loadComms(); }; });',
   '    var shown = onlyNew ? commsRows.filter(function (m) { return isNew(m, mbox); }) : commsRows;',
   '    document.getElementById(\'mlist\').innerHTML = shown.length ? shown.map(function (m) {',
   '      var nw = isNew(m, mbox);',
-  '      return \'<div class="m\' + (nw ? \' new\' : \'\') + (String(m.id) === String(commsOpen) ? \' on\' : \'\') + \'\" data-id=\"\' + m.id + \'\">\'',
+  '      return \'<div class="m\' + (nw ? \' new\' : \'\') + (String(m.id) === String(commsOpen) ? \' on\' : \'\') + \'\" data-id="\' + m.id + \'\">\'',
   '        + \'<input type="checkbox" class="pick" data-id="\' + m.id + \'\" \' + (commsSel[m.id] ? \'checked\' : \'\') + \' aria-label="Select this letter">\'',
-  '        + \'<div class="h"><span>\' + (m.direction === \'in\' ? \'FROM \' : \'TO \') + esc(m.peer) + (nw ? \'<span class="pill new">NEW</span>\' : \'\') + (m.direction === \'in\' && !m.is_read ? \'<span class="pill agent">UNREAD BY \' + esc(mbox.toUpperCase()) + \'</span>\' : \'\') + \'</span><span>\' + ago(m.created_at) + \'</span></div>\'',
-  '        + \'<div class="s">\' + esc(m.subject || \'(no subject)\') + \'</div>\'',
-  '        + \'<div class="p">\' + esc(String(m.body || \'\').slice(0, 120)) + \'</div></div>\';',
-  '    }).join(\'\') : \'<div class="m"><div class="s" style="color:var(--dim)">\' + (onlyNew ? \'Nothing new. You are all caught up.\' : \'Nothing here yet.\') + \'</div></div>\';',
+  '        + \'<div class="mb">\'',
+  '        + \'<div class="h"><span class="from">\' + (m.direction === \'in\' ? \'\' : \'to \') + esc(m.peer) + \'</span>\'',
+  '        + (nw ? \'<span class="pill new">NEW</span>\' : \'\') + (m.direction === \'in\' && !m.is_read ? \'<span class="pill agent">UNREAD</span>\' : \'\')',
+  '        + \'<span class="when">\' + ago(m.created_at) + \'</span></div>\'',
+  '        + \'<div class="subj">\' + esc(m.subject || \'(no subject)\') + \'</div>\'',
+  '        + \'<div class="b">\' + esc(String(m.body || \'\').replace(/\\s+/g, \' \').trim().slice(0, 160)) + \'</div></div></div>\';',
+  '    }).join(\'\') : \'<div class="m"><div class="mb"><div class="subj" style="color:var(--dim)">\' + (onlyNew ? \'Nothing new. You are all caught up.\' : \'Nothing here yet.\') + \'</div></div></div>\';',
   '    Array.prototype.forEach.call(document.querySelectorAll(\'#mlist .m[data-id]\'), function (el) {',
   '      el.onclick = function (e) {',
   '        if (e.target && e.target.classList.contains(\'pick\')) return;',
