@@ -1490,10 +1490,15 @@ pub fn run() {
                     Err(e) => emit_status(&handle, ServerStatus { running: false, state: e }),
                 }
                 // Gmail's side (gateway, Gmail server, bridge) comes up with the
-                // app too, so a reboot leaves nothing to start by hand.
-                for note in start_gmail_side(&handle) {
-                    eprintln!("aime-desktop: {note}");
-                }
+                // app too, so a reboot leaves nothing to start by hand - but on
+                // its own thread: each docker step can take seconds, and the
+                // window should not wait for mail plumbing to show the page.
+                let gmail = handle.clone();
+                thread::spawn(move || {
+                    for note in start_gmail_side(&gmail) {
+                        eprintln!("aime-desktop: {note}");
+                    }
+                });
                 // Already connected: the window opens on AIME, not on setup. The
                 // first run (nothing saved) keeps the Get Started page. The
                 // window loads AIME itself and the page asks for the sign-in,

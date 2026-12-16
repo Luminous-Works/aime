@@ -350,12 +350,10 @@ export default {
     if (url.pathname === "/manual") {
       return new Response(renderManual(), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
-    // The page shell before anything else: it needs no sign-in and no database
-    // read, so it answers at once (whoAmI and the model lookup below can each
-    // be a D1 round trip, and the desktop window asks for this the moment the
-    // server is up). The window that loads it sends its bearer token itself, so
-    // /shell is for loaders that cannot set a header (the starting page's
-    // no-cors check is one) - it is the same page and nothing private in it.
+    // /shell is the page without the sign-in gate: nothing in it is private,
+    // and a loader that cannot send a header (the starting page's no-cors
+    // check) still gets it - the page sends the token for everything after.
+    // Answered before any database read, so it is as fast as the server.
     if (url.pathname === "/shell") {
       const version = typeof __AIME_VERSION__ === "string" ? __AIME_VERSION__ : "0.1.0";
       return new Response(renderConsole("", version), {
@@ -365,9 +363,10 @@ export default {
     if (url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/classic") {
       // The same two ways in the API takes: a basic sign-in, or (from this
       // machine only) the desktop app's bearer token - so the app's window
-      // never asks for a password it already knows.
+      // never asks for a password it already knows. No database read before
+      // this check: the page itself needs none, and a window that opens at
+      // startup should get it as fast as the server can answer.
       let agents0 = AGENTS;
-      try { agents0 = await roster(env.DB, env); } catch (e) {}
       const who = await whoAmI(request, env, agents0);
       if (!who) {
         return new Response("AIME — sign in required", {
