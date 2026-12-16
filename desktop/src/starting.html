@@ -39,6 +39,7 @@
   document.getElementById('manual').href = target;
   if (problem) document.getElementById('detail').textContent = problem;
   let tries = 0;
+  const started = Date.now();
   async function poll() {
     tries += 1;
     try {
@@ -49,7 +50,9 @@
       location.replace(target + '/shell');
       return;
     } catch (e) {
-      if (tries > 1) document.getElementById('detail').textContent = 'Not answering yet (' + tries + ' checks)…';
+      // What was actually waited, not a guess: a start that took long should say so.
+      const secs = Math.round((Date.now() - started) / 1000);
+      document.getElementById('detail').textContent = 'Not answering yet (' + tries + ' checks, ' + secs + 's)…';
     }
     setTimeout(poll, 1000);
   }
