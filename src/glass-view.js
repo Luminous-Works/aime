@@ -21,7 +21,7 @@ const sky = (stops, stars) =>
 export const EVENING = { sky: [[0, "#3f7fd6"], [0.4, "#6f79dc"], [0.68, "#b46fcb"], [1, "#ff8f7c"]], glow: "#ffb28a", cloud: "#b9c4ff", hills: ["#5a4aa3", "#3d3183", "#241c5c"] };
 export const NIGHT = { sky: [[0, "#0b0f3d"], [0.45, "#2a2370"], [0.75, "#62338c"], [1, "#b5466f"]], glow: "#d0608a", cloud: "#4a49a8", hills: ["#2f2468", "#1e174c", "#120d33"] };
 /** The tint of a sheet of glass over the sky: [r, g, b, opacity]. */
-export const SHEET = [30, 25, 88, 0.64];
+export const SHEET = [30, 25, 88, 0.69];
 export const INK = { text: "#ffffff", dim: "#e4e6ff", muted: "#d9dbff", accent: "#7dffb8", gold: "#ffd75e", red: "#ff9aa8" };
 
 const STARS = [[120, 90], [260, 180], [410, 60], [560, 140], [700, 70], [860, 170], [990, 50], [1130, 120], [1290, 80], [1420, 190], [1530, 60], [60, 260], [480, 260], [1210, 250]]
