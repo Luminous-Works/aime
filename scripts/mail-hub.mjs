@@ -19,6 +19,7 @@
 import http from "node:http";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { resolveMx } from "node:dns/promises";
+import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -78,6 +79,19 @@ function explain(e, provider) {
 
 const isLoopback = (host) => /^(127\.\d+\.\d+\.\d+|localhost|::1)$/.test(host);
 
+/** Open a page in the person's own browser. Web pages only, and never through a shell. */
+export function openInBrowser(address, run = spawn, platform = process.platform) {
+  let u;
+  try { u = new URL(String(address)); } catch { return { ok: false, error: "bad address" }; }
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && isLoopback(u.hostname))) return { ok: false, error: "bad address" };
+  const [cmd, ...args] = platform === "win32" ? ["rundll32.exe", "url.dll,FileProtocolHandler", u.href] : [platform === "darwin" ? "open" : "xdg-open", u.href];
+  return new Promise((done) => {
+    const p = run(cmd, args, { detached: true, stdio: "ignore" });
+    p.once("error", () => done({ ok: false, error: "Could not open the browser." }));
+    p.once("spawn", () => { p.unref(); done({ ok: true }); });
+  });
+}
+
 export function createHub({ data, key, imapOptions = {}, mxOf } = {}) {
   const file = join(data, "accounts.json");
   mkdirSync(data, { recursive: true });
@@ -105,6 +119,33 @@ export function createHub({ data, key, imapOptions = {}, mxOf } = {}) {
     } catch {
       throw new Error("AIME can no longer read the saved password for " + a.address + ". Connect it again on Accounts.");
     }
+  };
+  // ---------- the connectors' tokens (src/connector-auth.js), kept the same way ----------
+
+  const vault = join(data, "connectors.json");
+  let secrets = {};
+  try { secrets = JSON.parse(readFileSync(vault, "utf8")); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  const keep = () => {
+    const now = Date.now();
+    for (const [k, v] of Object.entries(secrets)) if (v.until && v.until < now) delete secrets[k];
+    writeFileSync(vault + ".new", JSON.stringify(secrets, null, 2), { mode: 0o600 });
+    renameSync(vault + ".new", vault);
+  };
+  const secret = {
+    set: ({ name, value, minutes }) => {
+      if (!/^(mcp:|~signin:)[\w-]{1,64}$/.test(String(name))) return { ok: false, error: "bad name" };
+      secrets[name] = { secret: lock(name, JSON.stringify(value)), ...(minutes ? { until: Date.now() + minutes * 60000 } : {}) };
+      keep();
+      return { ok: true };
+    },
+    get: ({ name }) => {
+      const v = Object.hasOwn(secrets, String(name)) ? secrets[name] : null;
+      if (!v || (v.until && v.until < Date.now())) return { ok: true, value: null };
+      // One this computer can no longer open is one to sign in to again.
+      try { return { ok: true, value: JSON.parse(unlock({ address: name, secret: v.secret })) }; } catch { return { ok: true, value: null }; }
+    },
+    forget: ({ name }) => { if (Object.hasOwn(secrets, String(name))) { delete secrets[name]; keep(); } return { ok: true }; },
+    list: () => ({ ok: true, names: Object.keys(secrets) }),
   };
   const find = (address) => accounts.find((a) => a.address === String(address || "").trim().toLowerCase());
 
@@ -274,6 +315,9 @@ export function createHub({ data, key, imapOptions = {}, mxOf } = {}) {
   async function handle(path, b) {
     if (path === "/detect") return { ok: true, provider: publicView(await detect(b.address, mxOf)) };
     if (path === "/connect") return connect(b);
+    if (path === "/open") return openInBrowser(b.url);
+    const about = /^\/secret\/(set|get|forget|list)$/.exec(path);
+    if (about) return secret[about[1]](b);
     if (path === "/forget") {
       const a = find(b.address);
       if (a) { drop(a.address); accounts = accounts.filter((x) => x !== a); save(); }

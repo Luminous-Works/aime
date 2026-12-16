@@ -40,6 +40,13 @@ facts, ranked just under them; project and reference notes become ordinary facts
 A vault import keeps up to 500 facts per person (`cap`), while the prompt itself shows only
 the best 12, so a big brain never crowds out who Tony is.
 
+Apps with an MCP server (Jira, Notion, Linear, GitHub, Google Drive, Slack, or any other by
+its address) are connected from Mission Control's Connectors screen: sign in, in your own
+browser, then choose which of its tools AIME may use. Tools that can change things start
+switched off. The sign-in is kept by the mail helper, encrypted, on your computer
+(`src/connector-auth.js`, `scripts/mail-hub.mjs`), so this part needs AIME Desktop; a hosted
+Worker still takes a token as an `MCP_AUTH_<NAME>` secret.
+
 ## The dashboard
 
 `/` (Mission Control console) and `/admin` or `/classic` (the mail admin view), signed in

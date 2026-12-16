@@ -5,8 +5,13 @@
 //
 // Pure pieces (the JSON-RPC envelopes, the registry shaping, the scope check) live
 // here and are tested in plain Node; the network call and D1 are thin wrappers.
-// Credentials never live in D1: an MCP_AUTH_<NAME> Worker secret holds each token,
-// and the registry row only names the header and the secret.
+// Credentials never live in D1. Signed in from the Connectors screen, the token is in
+// the mail helper (src/connector-auth.js); on a hosted Worker an MCP_AUTH_<NAME>
+// secret holds it. The registry row only names the header and the secret.
+
+import { beginSignIn, connectorToken, forgetSecret, safeUrl, saveToken, signedIn } from "./connector-auth.js";
+import { connector } from "./connectors-catalog.js";
+import { askHub } from "./mailhub.js";
 
 export const MCP_PROTOCOL_VERSION = "2025-06-18";
 export const MCP_MAX_BODY = 512 * 1024; // a tool result bigger than this is a bug, not a reply
@@ -92,12 +97,28 @@ export function canUse(server, agent) {
   return list.includes(String(agent || "").toLowerCase()) ? { ok: true } : { ok: false, reason: "not-allowed" };
 }
 
+/** Is this tool switched on? One from before there were switches has none, and is. */
+export const toolOn = (t) => Boolean(t) && t.on !== false;
+
+/**
+ * A fresh tool list under the switches already set. For a connector signed in from
+ * the screen, a tool nobody has decided on starts on only if the app says it just
+ * reads: mail comes from strangers, and a letter must not be able to delete a page.
+ */
+export function mergeTools(fresh, old, careful) {
+  const was = new Map((Array.isArray(old) ? old : []).map((t) => [t.name, t.on]));
+  return fresh.map((t) => {
+    const on = was.has(t.name) ? was.get(t.name) : careful ? t.read === true : undefined;
+    return on === undefined ? t : { ...t, on };
+  });
+}
+
 // The tool names an agent may see: "server.tool" for each server it can use.
 export function scopedTools(servers, agent) {
   const out = [];
   (Array.isArray(servers) ? servers : []).forEach((s) => {
     if (!canUse(s, agent).ok) return;
-    (Array.isArray(s.tools) ? s.tools : []).forEach((t) => out.push({ server: s.name, tool: t.name, description: t.description || "" }));
+    (Array.isArray(s.tools) ? s.tools : []).filter(toolOn).forEach((t) => out.push({ server: s.name, tool: t.name, description: t.description || "" }));
   });
   return out;
 }
@@ -111,6 +132,7 @@ export function scopedTools(servers, agent) {
 export async function callMcp(server, method, params, token, { id = ++seq, timeoutMs = MCP_TIMEOUT_MS, session = "" } = {}) {
   const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
   if (session) headers["mcp-session-id"] = session;
+  if (method !== "initialize") headers["mcp-protocol-version"] = MCP_PROTOCOL_VERSION;
   if (server.auth_header && token) headers[server.auth_header.toLowerCase()] = token.startsWith("Bearer ") ? token : "Bearer " + token;
   const body = JSON.stringify(rpc(id, method, params));
   const ctrl = new AbortController();
@@ -160,10 +182,18 @@ export async function openSession(server, token) {
 export async function listServerTools(server, token) {
   const init = await callMcp(server, "initialize", initRequest().params, token);
   if (!init.ok) return init;
-  const tools = await callMcp(server, "tools/list", {}, token, { session: init.session });
-  if (!tools.ok) return tools;
-  const rows = (tools.result && Array.isArray(tools.result.tools) ? tools.result.tools : [])
-    .map((t) => ({ name: String(t && t.name || "").slice(0, 120), description: String(t && t.description || "").slice(0, 400) }))
+  const all = [];
+  let cursor = "";
+  for (let page = 0; page < 8; page++) {
+    const tools = await callMcp(server, "tools/list", cursor ? { cursor } : {}, token, { session: init.session });
+    if (!tools.ok) return tools;
+    all.push(...(tools.result && Array.isArray(tools.result.tools) ? tools.result.tools : []));
+    const next = tools.result && tools.result.nextCursor;
+    if (!next || next === cursor) break;
+    cursor = String(next);
+  }
+  const rows = all
+    .map((t) => ({ name: String(t && t.name || "").slice(0, 120), description: String(t && t.description || "").slice(0, 400), ...(t && t.annotations && typeof t.annotations.readOnlyHint === "boolean" ? { read: t.annotations.readOnlyHint } : {}) }))
     .filter((t) => t.name);
   return { ok: true, tools: rows };
 }
@@ -222,9 +252,9 @@ export async function removeServer(db, name) {
   return { ok: true };
 }
 
-export async function saveTools(db, name, tools) {
+export async function saveTools(db, name, tools, at = new Date().toISOString()) {
   await ensureMcp(db);
-  await db.prepare("UPDATE mcp_servers SET tools = ?, synced_at = ? WHERE name = ?").bind(JSON.stringify(tools || []), new Date().toISOString(), String(name)).run();
+  await db.prepare("UPDATE mcp_servers SET tools = ?, synced_at = ? WHERE name = ?").bind(JSON.stringify(tools || []), at, String(name)).run();
 }
 
 export async function logMcpCall(db, { agent, server, tool, ok, detail }) {
@@ -252,10 +282,11 @@ export async function runTool(db, env, { agent, server: name, tool, args }) {
     await logMcpCall(db, { agent, server: name, tool, ok: false, detail: scope.reason });
     return { ok: false, error: scope.reason };
   }
-  const known = (server.tools || []).some((t) => t.name === tool);
+  const known = (server.tools || []).find((t) => t.name === tool);
   if (!known) return { ok: false, error: "unknown tool (sync the server first)" };
-  const tok = serverToken(env, server);
-  if (server.auth_header && !tok) return { ok: false, error: "no token: set " + server.secret + " as a Worker secret" };
+  if (!toolOn(known)) return { ok: false, error: "not-allowed" };
+  const tok = await tokenFor(env, server);
+  if (server.auth_header && !tok) return { ok: false, error: NO_TOKEN(server) };
   const r = await callMcp(server, "tools/call", { name: String(tool), arguments: args && typeof args === "object" ? args : {} }, tok, { session: await openSession(server, tok) });
   await logMcpCall(db, { agent, server: server.name, tool: String(tool), ok: r.ok, detail: r.ok ? "" : r.error });
   return r.ok ? { ok: true, result: r.result } : { ok: false, error: r.error };
@@ -277,6 +308,87 @@ export function serverToken(env, server) {
   return (env && server && env[server.secret || "MCP_AUTH_" + String(server.name).toUpperCase().replace(/-/g, "_")]) || "";
 }
 
+const NO_TOKEN = (server) => "no token: sign in to " + server.name + " on Connectors (or set " + server.secret + " as a Worker secret)";
+/** The token for a server, wherever it is kept. */
+export async function tokenFor(env, server) {
+  return serverToken(env, server) || (server.auth_header ? await connectorToken(env, server) : "");
+}
+
+// ---------- the Connectors screen ----------
+
+// What a failed connection means to a person.
+function plainError(error) {
+  if (/^http 40[13]$/.test(error)) return "The app refused that sign-in. Check it, and that it has not been switched off.";
+  if (error === "http 404" || error === "http 405") return "There is no MCP server at that address.";
+  if (error === "timeout") return "The app took too long to answer. Try again.";
+  return "Could not connect: " + error;
+}
+
+/** Signed in: read what it can do, and only then list it as connected. */
+export async function adoptConnector(db, env, server) {
+  const r = await listServerTools(server, await tokenFor(env, server));
+  if (!r.ok) return { ok: false, error: plainError(r.error) };
+  const old = await getServer(db, server.name);
+  // For AIME alone until the person shares it with the crew.
+  if (!old || !old.synced_at || old.url !== server.url || old.auth_header !== server.auth_header) await saveServer(db, { ...server, agents: ["aime"], enabled: true });
+  await saveTools(db, server.name, mergeTools(r.tools, old && old.url === server.url ? old.tools : [], true));
+  return { ok: true, name: server.name, tools: r.tools.length };
+}
+
+// The server a screen is about: one from the catalogue, or the person's own.
+async function namedServer(db, b) {
+  const known = connector(b.name);
+  if (known && known.signin === "closed") return { error: known.why };
+  const parsed = parseServer({ name: b.name, url: known ? known.url : b.url, auth_header: "Authorization" });
+  if (!parsed.ok) return { error: parsed.error === "bad name" ? "Give it a short name: letters, numbers and dashes, starting with a letter." : "The address must start with https://" };
+  if (!safeUrl(parsed.server.url)) return { error: "The address must start with https://" };
+  const all = await listServers(db);
+  if (!all.some((s) => s.name === parsed.server.name) && all.length >= MCP_MAX_SERVERS) return { error: "That is the most connectors AIME can hold. Disconnect one first." };
+  return { server: parsed.server };
+}
+
+async function serveConnector(p, b, db, env, url) {
+  if (p === "/api/mcp/open") {
+    const u = safeUrl(b.url);
+    return u ? askHub(env, "/open", { url: u.href }, 5000) : { ok: false, error: "bad address" };
+  }
+  if (p === "/api/mcp/signin" || p === "/api/mcp/token") {
+    const { server, error } = await namedServer(db, b);
+    if (error) return { ok: false, error };
+    if (p === "/api/mcp/signin") {
+      const r = await beginSignIn(env, server, url.origin, { id: b.client_id, secret: b.client_secret });
+      if (!r.ok) return r;
+      // Opened by the helper, so it is the person's own browser, where they are
+      // already signed in, and not a window inside AIME.
+      const opened = await askHub(env, "/open", { url: r.url }, 5000);
+      return { ok: true, url: r.url, opened: Boolean(opened.ok) };
+    }
+    const token = String(b.token || "").trim();
+    // An open server needs none; anything else is tried before it is kept.
+    if (!token) server.auth_header = "";
+    const tried = await listServerTools(server, token);
+    if (!tried.ok) return { ok: false, error: !token && /^http 40[13]$/.test(tried.error) ? "This one needs a sign-in or a token." : plainError(tried.error) };
+    if (token) {
+      const kept = await saveToken(env, server, token);
+      if (!kept.ok) return kept;
+    }
+    return adoptConnector(db, env, server);
+  }
+  const server = await getServer(db, b.name);
+  if (!server) return { ok: false, error: "That connector is not connected." };
+  if (p === "/api/mcp/switch") {
+    if (typeof b.crew === "boolean") await saveServer(db, { ...server, agents: b.crew ? [] : ["aime"] });
+    if (b.tools && typeof b.tools === "object") await saveTools(db, server.name, server.tools.map((t) => (Object.hasOwn(b.tools, t.name) ? { ...t, on: b.tools[t.name] === true } : t)), server.synced_at);
+    return { ok: true };
+  }
+  if (p === "/api/mcp/disconnect") {
+    // The token first: gone from the list but still kept would be a promise broken quietly.
+    const r = (await signedIn(env)).has(server.name) ? await forgetSecret(env, server.name) : { ok: true };
+    return r.ok ? removeServer(db, server.name) : r;
+  }
+  return null;
+}
+
 // ---------- routes ----------
 
 /**
@@ -292,8 +404,12 @@ export async function serveMcp(request, env, url, who) {
   // Servers: owner only, and never with the token in the response.
   if (p === "/api/mcp/servers" && request.method === "GET") {
     if (me !== "owner") return json({ error: "forbidden" }, 403);
-    const servers = await listServers(db);
-    return json(servers.map((s) => ({ ...s, token_set: Boolean(serverToken(env, s)) })));
+    const [servers, held] = await Promise.all([listServers(db), signedIn(env)]);
+    return json(servers.map((s) => ({ ...s, token_set: Boolean(serverToken(env, s)) || held.has(s.name) })));
+  }
+  if (request.method === "POST" && /^\/api\/mcp\/(open|signin|token|switch|disconnect)$/.test(p)) {
+    if (me !== "owner") return json({ error: "forbidden" }, 403);
+    return json(await serveConnector(p, await body(), db, env, url));
   }
   if (p === "/api/mcp/servers" && request.method === "POST") {
     if (me !== "owner") return json({ error: "forbidden" }, 403);
@@ -321,11 +437,11 @@ export async function serveMcp(request, env, url, who) {
     const name = String((await body()).name || "");
     const server = await getServer(db, name);
     if (!server) return json({ error: "unknown server" }, 404);
-    const tok = serverToken(env, server);
-    if (server.auth_header && !tok) return json({ error: "no token: set " + server.secret + " as a Worker secret" }, 400);
+    const tok = await tokenFor(env, server);
+    if (server.auth_header && !tok) return json({ error: NO_TOKEN(server) }, 400);
     const r = await listServerTools(server, tok);
     if (!r.ok) return json({ error: r.error }, 502);
-    await saveTools(db, name, r.tools);
+    await saveTools(db, name, mergeTools(r.tools, server.tools, server.tools.some((t) => t.on !== undefined)));
     return json({ ok: true, tools: r.tools.length });
   }
 

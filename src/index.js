@@ -15,8 +15,9 @@ import { localPart, receive, serveMail, serveKeys, verifyAgentKey, putMail, isAg
 import { classifySender, getMember, recordJoin, markJoinReplied, joinReplyAllowed, joinReplyText, isServiceAddress, memberUsageAllowed, countPending } from "./members.js";
 import { parseFacts, rememberFacts, listFacts, renderFacts, EXTRACT_PROMPT } from "./memory.js";
 import { servePeople } from "./people.js";
-import { serveMcp, listServers, scopedTools, runTool, resultText } from "./mcp.js";
-import { CONNECTORS } from "./connectors-catalog.js";
+import { adoptConnector, serveMcp, listServers, scopedTools, runTool, resultText } from "./mcp.js";
+import { doneSigningIn, finishSignIn, forgetSecret } from "./connector-auth.js";
+import { CONNECTORS, connector } from "./connectors-catalog.js";
 import { TEMPLATES } from "./templates.js";
 import { serveInboxes } from "./inboxes.js";
 import { mailCall, serveMailboxes } from "./mailhub.js";
@@ -346,6 +347,16 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/health") return new Response("ok");
+    // Coming back from an app's sign-in page, in the person's browser (src/connector-auth.js).
+    // No sign-in of AIME's own: only someone who holds the secret `state` gets anywhere.
+    if (url.pathname === "/oauth/callback" && request.method === "GET") {
+      const r = await finishSignIn(env, url);
+      if (!r.ok) return doneSigningIn(false, "Not connected", r.error);
+      const a = await adoptConnector(env.DB, env, r.server);
+      const title = (connector(r.server.name) || {}).title || r.server.name;
+      if (!a.ok) { await forgetSecret(env, r.server.name); return doneSigningIn(false, "Not connected", a.error); }
+      return doneSigningIn(true, title + " is connected", "You can close this tab and go back to AIME.");
+    }
     // The Manual has nothing private in it, so it needs no sign-in: Help > Manual
     // can open it in the app's window even before you are connected.
     if (url.pathname === "/manual") {

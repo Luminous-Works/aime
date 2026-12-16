@@ -32,7 +32,7 @@ export const COLOR_CSS = String.raw`
 #cpick input.bad{border-color:var(--red)}
 #cpick .btn{padding:9px 14px;font-size:13px}
 #cpick .cpact{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
-/* ---- the desk's add rows, and the connector cards ---- */
+/* ---- the desk's add rows ---- */
 #v-desk .addrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 #v-desk .addrow input{flex:1 1 170px;width:auto;height:36px;box-sizing:border-box}
 #v-desk .addrow #label-name,#v-desk .addrow #book-addr{flex-basis:220px}
@@ -41,11 +41,6 @@ export const COLOR_CSS = String.raw`
 #v-desk .check{display:flex;align-items:center;gap:10px;margin-top:14px;cursor:pointer}
 #v-desk .check input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--green)}
 #v-desk .pqe{padding:10px 0}#v-desk .pq{padding:4px 0}
-#connList{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
-#connList .conncard{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px 18px;min-width:0}
-#connList .conncard b{font:600 22px/1.2 var(--head);overflow-wrap:anywhere}
-#connList .conncard .acctchip{margin:0}
-#connList .conncard .about{color:var(--dim);flex:1}
 /* ---- one line per mailbox on Accounts: name, address, remove ---- */
 #inbTabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin:0 0 18px}
 #inbTabs .acctcard{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg1);min-width:0}
