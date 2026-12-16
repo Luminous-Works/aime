@@ -33,10 +33,11 @@ export const CONNECTORS_SCRIPT = [
   "    var isOn = function (n) { return servers.some(function (s) { return s.name === n; }); };",
   "    el.innerHTML = catalog.map(function (c) {",
   "      var on = isOn(c.name);",
-  "      return '<div class=\"card\" style=\"padding:16px 18px\"><div style=\"display:flex;justify-content:space-between;align-items:baseline;gap:10px\">'",
-  "        + '<b style=\"font:600 22px var(--head)\">' + esc(c.title) + '</b>'",
-  "        + '<span class=\"acctchip ' + (on ? 'rank normal' : (c.auth ? 'rank important' : 'rank normal')) + '\">' + (on ? 'Added' : (c.auth ? 'Needs a token' : 'Ready')) + '</span></div>'",
-  "        + '<div style=\"color:var(--dim);margin:6px 0 10px\">' + esc(c.about) + '</div>'",
+  // The state sits above the name, not beside it: a long name (Atlassian's)
+  // used to push it out over the edge of the card.
+  "      return '<div class=\"card conncard\">'",
+  "        + '<span class=\"acctchip ' + (on ? 'rank normal' : (c.auth ? 'rank important' : 'rank normal')) + '\">' + (on ? 'Added' : (c.auth ? 'Needs a token' : 'Ready')) + '</span>'",
+  "        + '<b>' + esc(c.title) + '</b><div class=\"about\">' + esc(c.about) + '</div>'",
   "        + '<button class=\"btn ' + (on ? 'ghost' : '') + '\" data-c=\"' + esc(c.name) + '\"' + (on ? ' disabled' : '') + '>' + (on ? 'Added' : 'Add') + '</button></div>';",
   "    }).join('');",
   "    Array.prototype.forEach.call(el.querySelectorAll('button[data-c]'), function (b) {",
