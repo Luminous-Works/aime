@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/core.test.mjs test/mailbox.test.mjs test/pollcap.test.mjs test/presence.test.mjs test/members.test.mjs test/memory.test.mjs test/connectors.test.mjs test/voice.test.mjs test/settings.test.mjs test/mcp.test.mjs test/inboxes.test.mjs gmail-mcp/test/gmail.test.mjs",
+    "test": "node --test test/core.test.mjs test/mailbox.test.mjs test/pollcap.test.mjs test/presence.test.mjs test/members.test.mjs test/memory.test.mjs test/connectors.test.mjs test/voice.test.mjs test/settings.test.mjs test/mcp.test.mjs test/inboxes.test.mjs gmail-mcp/test/gmail.test.mjs gmail-mcp/test/cleanup.test.mjs",
     "dev": "wrangler dev"
   },
   "dependencies": {

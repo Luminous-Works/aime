@@ -6,6 +6,8 @@
 // own message, because "insufficientPermissions" tells a user to re-consent and
 // "invalid_grant" tells them to reconnect, and they should see which one.
 
+import { scanRows } from "./senders.mjs";
+
 const API = "https://gmail.googleapis.com/gmail/v1/users/me";
 
 const b64url = (s) => {
@@ -22,7 +24,7 @@ const unb64url = (s) => {
 
 async function call(token, path, init = {}) {
   const r = await fetch(API + path, { ...init, headers: { authorization: "Bearer " + token, "content-type": "application/json", ...(init.headers || {}) } });
-  const j = await r.json().catch(() => ({}));
+  const j = await r.json().catch(() => ({})); // batchModify answers with nothing at all
   if (!r.ok) {
     const m = (j.error && (j.error.message || j.error.status)) || "http " + r.status;
     return { ok: false, error: String(m) };
@@ -58,6 +60,68 @@ export async function listMessages(token, { query = "", limit = 10 } = {}) {
   }
   return { ok: true, messages: out };
 }
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Many small reads in one request (Google's batch endpoint). Google turns some of
+// a batch away when it comes too fast; those are asked for again, more slowly.
+async function headersOf(token, ids, pause = wait) {
+  const got = new Map();
+  let left = ids;
+  for (let tries = 0; left.length && tries < 5; tries++) {
+    if (tries) await pause(600 * 2 ** tries);
+    const groups = [];
+    for (let i = 0; i < left.length; i += 50) groups.push(left.slice(i, i + 50));
+    for (let i = 0; i < groups.length; i += 2) {
+      const answers = await Promise.all(groups.slice(i, i + 2).map(async (g) => {
+        const body = g.map((id) => "--aime\r\nContent-Type: application/http\r\n\r\nGET /gmail/v1/users/me/messages/" + encodeURIComponent(id) + "?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=List-Unsubscribe&metadataHeaders=List-Unsubscribe-Post\r\n\r\n").join("") + "--aime--";
+        const r = await fetch("https://gmail.googleapis.com/batch/gmail/v1", { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "multipart/mixed; boundary=aime" }, body });
+        const mark = /boundary="?([^";]+)"?/.exec(r.headers.get("content-type") || "");
+        return r.ok && mark ? (await r.text()).split("--" + mark[1]) : [];
+      }));
+      for (const part of answers.flat()) {
+        const a = part.indexOf("{"), z = part.lastIndexOf("}");
+        if (a < 0 || z < a) continue;
+        try { const m = JSON.parse(part.slice(a, z + 1)); if (m.id) got.set(m.id, m); } catch { /* asked for again */ }
+      }
+    }
+    left = left.filter((id) => !got.has(id));
+  }
+  return { got, missed: left.length };
+}
+
+const person = (from) => {
+  const m = /^\s*"?([^"<]*?)"?\s*<([^<>]+)>\s*$/.exec(String(from || ""));
+  return m ? { name: m[1].trim(), addr: m[2].trim() } : { name: "", addr: String(from || "").trim() };
+};
+
+/** One stretch of the inbox, newest first, gathered by who wrote it. */
+export async function scanSenders(token, { cursor = "", limit = 250 } = {}, pause) {
+  const q = new URLSearchParams({ labelIds: "INBOX", maxResults: String(Math.min(Math.max(Number(limit) || 250, 1), 500)) });
+  if (cursor) q.set("pageToken", String(cursor));
+  const [page, box] = await Promise.all([call(token, "/messages?" + q), cursor ? null : call(token, "/labels/INBOX")]);
+  if (!page.ok) return page;
+  const ids = (page.data.messages || []).map((m) => m.id);
+  const { got, missed } = await headersOf(token, ids, pause);
+  if (ids.length && !got.size) return { ok: false, error: "Google is asking AIME to slow down. Wait a minute and try again." };
+  const rows = ids.filter((id) => got.has(id)).map((id) => {
+    const m = got.get(id), h = {};
+    for (const x of (m.payload && m.payload.headers) || []) h[String(x.name).toLowerCase()] = x.value;
+    return { id, ...person(h.from), subject: h.subject || "", at: Number(m.internalDate) ? new Date(Number(m.internalDate)).toISOString() : "", list: h["list-unsubscribe"] || "", post: h["list-unsubscribe-post"] || "" };
+  });
+  return { ok: true, total: box && box.ok ? box.data.messagesTotal : undefined, seen: ids.length, missed, next: page.data.nextPageToken || null, rows: scanRows(rows) };
+}
+
+const idList = (ids) => [...new Set((Array.isArray(ids) ? ids : []).map(String).filter((i) => /^[0-9a-zA-Z_-]{1,64}$/.test(i)))].slice(0, 1000);
+async function relabel(token, ids, add, remove) {
+  const list = idList(ids);
+  if (!list.length) return { ok: true, moved: 0, undo: null };
+  const r = await call(token, "/messages/batchModify", { method: "POST", body: JSON.stringify({ ids: list, addLabelIds: add, removeLabelIds: remove }) });
+  return r.ok ? { ok: true, moved: list.length, undo: { ids: list } } : r;
+}
+/** To Gmail's Trash, which empties itself after 30 days. Never deleted outright. */
+export const trashMessages = (token, { ids }) => relabel(token, ids, ["TRASH"], ["INBOX"]);
+export const restoreMessages = (token, { undo }) => relabel(token, undo && undo.ids, ["INBOX"], ["TRASH"]);
 
 export async function readMessage(token, { id }) {
   const r = await call(token, "/messages/" + encodeURIComponent(id) + "?format=full");

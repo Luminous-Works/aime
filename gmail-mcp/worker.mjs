@@ -1,12 +1,12 @@
 // Gmail MCP server for AIME, on Cloudflare Workers.
 //
 // Routes:
-//   POST /mcp             MCP (Streamable HTTP): listMessages, readMessage, sendMessage, listAccounts
+//   POST /mcp             MCP (Streamable HTTP): list, read, send, listAccounts, scanSenders, trash, restore
 //   GET  /connect         sign a Gmail account in (personal, work, ...) via Google OAuth
 //   GET  /start           redirects to Google's consent screen
 //   GET  /callback        Google's redirect target; stores the refresh token, then shows the result
-//   GET  /accounts        connected addresses (never tokens)
-//   POST /accounts/remove forget one account
+//   GET  /accounts        connected addresses (never tokens); needs the bearer token
+//   POST /accounts/remove forget one account; needs the bearer token
 //
 // Secrets (wrangler secret put): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TOKEN_KEY, MCP_BEARER.
 // Vars: GOOGLE_REDIRECT_URI (the deployed /callback URL).
@@ -64,9 +64,9 @@ export default {
 
     if (p === "/connect" && request.method === "GET") {
       return html(PAGE("Connect Gmail", `<h1>Connect a Gmail account</h1>
-<p>Sign in with Google to let AIME read and send from one account. Do it once per account: your personal one, then your work one.</p>
+<p>Sign in with Google to let AIME read, send, and move mail to Trash for one account. Do it once per account: your personal one, then your work one.</p>
 <form method="get" action="/start"><label>Label (optional) <input name="label" placeholder="personal, work"></label><button>Sign in with Google</button></form>
-<p class="muted">AIME gets read and send access only, and you can revoke it any time from your Google account's security page. <a href="/accounts">Connected accounts</a></p>`));
+<p class="muted">AIME cannot delete anything for good, and you can take this back any time on your Google account's security page.</p>`));
     }
 
     if (p === "/start") {
@@ -84,8 +84,11 @@ export default {
       const email = await emailOf(ex.access_token);
       if (!email) return new Response("could not read the account's address", { status: 502 });
       await store(env, "/save", { email, refresh_token: ex.refresh_token, scope: ex.scope });
-      return html(PAGE("Gmail", `<h1>Connected</h1><p><code>${esc(email)}</code> is now an inbox in AIME.</p><p><a href="/connect">Connect another</a> &middot; <a href="/accounts">Connected accounts</a></p>`));
+      return html(PAGE("Gmail", `<h1>Connected</h1><p><code>${esc(email)}</code> is now an inbox in AIME. You can close this page.</p><p><a href="/connect">Connect another</a></p>`));
     }
+
+    // Whose mail is here, and forgetting one, are nobody else's business.
+    if (p.startsWith("/accounts") && !bearerOk(env, request)) return new Response("not found", { status: 404 });
 
     if (p === "/accounts" && request.method === "GET") {
       const rows = await store(env, "/list");

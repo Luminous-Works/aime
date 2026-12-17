@@ -181,7 +181,8 @@ test("the Worker: /connect explains, /accounts lists, /start redirects to Google
   assert.equal(connect.status, 200);
   assert.match(await connect.text(), /Connect a Gmail account/);
 
-  const accounts = await worker.fetch(new Request("https://w/accounts"), env);
+  assert.equal((await worker.fetch(new Request("https://w/accounts"), env)).status, 404, "whose mail is here is nobody else's business");
+  const accounts = await worker.fetch(new Request("https://w/accounts", { headers: { authorization: "Bearer sekrit" } }), env);
   assert.match(await accounts.text(), /No Gmail accounts connected yet/);
 
   const start = await worker.fetch(new Request("https://w/start?label=work"), env);
@@ -214,10 +215,12 @@ test("the Worker: /callback stores the account, /accounts/remove forgets it", as
     assert.match(await cb.text(), /Tony@Gmail\.com/);
     assert.equal(env.rows.has("tony@gmail.com"), true);
 
-    const list = await worker.fetch(new Request("https://w/accounts"), env);
+    const list = await worker.fetch(new Request("https://w/accounts", { headers: { authorization: "Bearer sekrit" } }), env);
     assert.match(await list.text(), /tony@gmail\.com/);
 
-    const rm = await worker.fetch(new Request("https://w/accounts/remove", { method: "POST", body: JSON.stringify({ email: "tony@gmail.com" }) }), env);
+    const bad = await worker.fetch(new Request("https://w/accounts/remove", { method: "POST", body: JSON.stringify({ email: "tony@gmail.com" }) }), env);
+    assert.equal(bad.status, 404); assert.equal(env.rows.size, 1);
+    const rm = await worker.fetch(new Request("https://w/accounts/remove", { method: "POST", headers: { authorization: "Bearer sekrit" }, body: JSON.stringify({ email: "tony@gmail.com" }) }), env);
     assert.equal(rm.status, 200);
     assert.equal(env.rows.size, 0);
   } finally { f.restore(); }

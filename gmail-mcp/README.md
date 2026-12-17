@@ -17,6 +17,8 @@ AIME --MCP--> /mcp --tools--> Gmail REST API (as the signed-in account)
 | `listMessages` | recent messages in one account (`account`, optional `query`, `limit` 1-50) |
 | `readMessage` | headers and plain-text body of one message (`account`, `id`) |
 | `sendMessage` | send plain text from one account (`account`, `to`, `subject`, `body`, optional `threadId`) |
+| `scanSenders` | a stretch of the inbox gathered by sender, with each one's way to unsubscribe |
+| `trashMessages` / `restoreMessages` | up to 1000 messages to Gmail's Trash (30 days), and back |
 | `listAccounts` | the connected Gmail addresses |
 
 `account` is the email address, the same name AIME's Inboxes registry uses, so
@@ -28,7 +30,7 @@ accounts are two rows in the same deployment.
 1. **Google Cloud project** (console.cloud.google.com), then *APIs & Services*:
    - Enable **Gmail API**.
    - *OAuth consent screen*: External, app name AIME, your email. Add the scopes
-     `gmail.readonly`, `gmail.send`, `userinfo.email`. Add each Gmail address you
+     `gmail.modify`, `gmail.send`, `userinfo.email`. Add each Gmail address you
      will connect under **Test users** (or publish the app).
    - *Credentials > Create credentials > OAuth client ID > Web application*.
      Authorized redirect URI: the deployed `/callback`, e.g.

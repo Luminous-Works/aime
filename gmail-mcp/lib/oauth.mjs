@@ -10,7 +10,8 @@
 // the MCP server serves both from the same deployment.
 
 export const SCOPES = [
-  "https://www.googleapis.com/auth/gmail.readonly",
+  // Read, and move to and from Trash. Not full access: nothing here can delete for good.
+  "https://www.googleapis.com/auth/gmail.modify",
   "https://www.googleapis.com/auth/gmail.send",
   "https://www.googleapis.com/auth/userinfo.email",
 ];

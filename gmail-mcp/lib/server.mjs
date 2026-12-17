@@ -6,7 +6,7 @@
 // Inboxes registry uses, so AIME's inbox "tony@gmail.com" is this server's
 // tony@gmail.com.
 import { z } from "zod";
-import { listMessages, readMessage, sendMessage } from "./gmail.mjs";
+import { listMessages, readMessage, sendMessage, scanSenders, trashMessages, restoreMessages } from "./gmail.mjs";
 
 const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v) }] });
 
@@ -60,6 +60,19 @@ export function registerGmailTools(server, getToken) {
       return text(r.ok ? { ok: true, id: r.id } : { ok: false, error: r.error });
     }
   );
+
+  // Clearing out. AIME offers these three to nobody but the mailbox's owner.
+  const clearing = [
+    ["scanSenders", "Who fills the inbox", "One stretch of the inbox, newest first, gathered by sender, with each sender's way to unsubscribe. Pass next back as cursor for the stretch after it.", { cursor: z.string().optional(), limit: z.number().int().min(1).max(500).optional() }, scanSenders, { readOnlyHint: true }],
+    ["trashMessages", "Move to Trash", "Move up to 1000 messages to Gmail's Trash, where they stay 30 days.", { ids: z.array(z.string()).max(1000) }, trashMessages, { destructiveHint: true }],
+    ["restoreMessages", "Put back from Trash", "Undo trashMessages: pass back the undo it returned.", { undo: z.object({ ids: z.array(z.string()).max(1000) }) }, restoreMessages, {}],
+  ];
+  for (const [name, title, description, shape, run, annotations] of clearing) {
+    server.registerTool(name, { title, description, annotations, inputSchema: z.object({ account: z.string(), ...shape }) }, async ({ account, ...args }) => {
+      const t = await withToken(account)();
+      return text(t.error ? { ok: false, error: t.error } : await run(t.token, args));
+    });
+  }
 
   server.registerTool(
     "listAccounts",
