@@ -34,9 +34,28 @@ agent infrastructure**.
 | **Shortwave** | AI inbox for Gmail: assistant with intelligence levels, AI search, AI filters, summaries, memory, saved prompts, MCP connectors | $30 / $45 / $120 per seat per month (Business / Premier / Max) | shortwave.com/pricing |
 | **Fyxer** | Drafts replies in your tone, sorts the inbox, learns from corrections. Drafts only: it does not send | Free (400 credits); Pro $37/mo annual or $49 monthly; Team $64/mo annual or $99 monthly; Enterprise custom | fyxer.com/pricing |
 | **Cora** | Gmail/Workspace assistant: screens mail, drafts in your voice, twice-daily Brief. Cannot send | $20/mo annual (2 accounts) or $39/mo annual (unlimited); 7-day trial | cora.computer |
-| **Superhuman** | Fast premium mail client with AI; enterprise focus | Not read (page did not return plan details) | superhuman.com/pricing |
+| **Superhuman Mail** | Fast mail client for Gmail and Outlook. Starter: split inbox, snippets, snooze, send later, calendar and scheduling, shared conversations, most AI writing. Business adds automatic drafts, Ask AI, tone matching, its own MCP server, HubSpot / Salesforce / Pipedrive. Enterprise adds single sign-on, audit logs, admin controls | Starter $30 a month ($25 paid yearly); Business $40 ($33); Enterprise by quote. No free tier | Their page still does not return plans to a reader; taken 2026-12-16 from aistackguides.com, which cites Superhuman's own pages as of 6 Dec, and matched by several others |
 | **Google Workspace + Gemini** | Gemini inside Gmail and the rest of Workspace | Workspace $7 / $14 / $22 per user per month; Gemini included to varying degrees | workspace.google.com/pricing |
 | **Microsoft 365 Copilot** | Copilot in Outlook | Not read (page timed out); M365 Copilot is a per-user add-on | microsoft.com/microsoft-365/copilot |
+
+### Feature by feature (added 2026-12-16)
+
+| | Superhuman | Shortwave | Fyxer | Cora |
+|---|---|---|---|---|
+| Entry price, paid monthly | $30 | $30 | $49 | $20 |
+| Next tier up | $40 | $45 | $99 | $39 |
+| Free plan | no | 14-day trial | yes, 400 credits | 7-day trial |
+| Drafts in your voice | Business | yes | paid plans | yes |
+| Daily brief | not listed | not listed | yes | twice a day |
+| Calendar or scheduling | yes | yes | not on the pricing page | not listed |
+| Meeting notes | not listed | not listed | yes | not listed |
+| Team or shared mail | yes | yes | Team plan | not listed |
+| CRM links | Business | yes | not listed | not listed |
+
+"Not listed" means the pricing page or review did not say, not that it is missing.
+What buyers expect for $30 and up: drafts in their voice, a calendar link, and some way
+to share mail with a team. What none of the four lists on its pricing page: an address
+of its own that answers, and a gate that strangers have to get past.
 
 ### What that tells us
 
@@ -176,5 +195,5 @@ competitor-by-competitor positioning lines.
 - Fyxer pricing: https://www.fyxer.com/pricing
 - Cora: https://www.cora.computer/
 - Google Workspace pricing: https://workspace.google.com/pricing.html
-- Superhuman pricing: https://superhuman.com/pricing
+- Superhuman pricing: https://superhuman.com/pricing (and https://aistackguides.com/blog/superhuman-pricing-2026, read 2026-12-16)
 - Microsoft 365 Copilot: https://www.microsoft.com/en-us/microsoft-365/copilot
