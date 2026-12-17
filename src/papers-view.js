@@ -42,7 +42,6 @@ ${P} header,${P} nav{background:var(--card);border:1px solid var(--line);border-
 ${P} nav{overflow:auto}${P} main{background:var(--loose);border:1px solid var(--line);border-radius:14px;padding:22px 24px;box-shadow:none}
 ${P} .card,${P} .mail,${P} .read,${P} .tile,${P} .briefband,${P} .acctcard,${P} .crew,${P} .wire,${P} main>.card,${P} #remPop,${P} #alertToast,${P} .clact{background:var(--card)!important;border:1px solid var(--line);border-radius:12px;box-shadow:0 3px 14px rgba(40,20,0,.07);backdrop-filter:none;-webkit-backdrop-filter:none}
 ${P} #remPop,${P} #alertToast{background:var(--bg1)!important;box-shadow:0 20px 60px rgba(40,20,0,.28)}${P} #alertToast{border-left:5px solid var(--btn)}
-${P}[data-material=glass] :is(.card,.mail,.read,.tile,.briefband,.acctcard,.crew,.wire,main>.card,.clact),${P}[data-material=glass] :is(header,nav){backdrop-filter:blur(14px) saturate(1.25)!important;-webkit-backdrop-filter:blur(14px) saturate(1.25)!important}
 ${P} #themeSeg button.off{opacity:.5;cursor:not-allowed}
 ${P} .tile:before{display:none}${P} .read{max-height:68vh}
 ${P} .logo{font:600 27px var(--head);letter-spacing:.01em;color:var(--text);text-shadow:none}${P} .logo i{color:var(--green)}
@@ -76,7 +75,9 @@ ${P} .buddy .bd{opacity:1;color:var(--dim)}${P} .buddy .bd:not(.on) *{opacity:1;
 ${P} .skin-native .wbtn,${P} .skin-native select,${P} .skin-native input{background:var(--field);color:var(--text);border-color:var(--line2);letter-spacing:0;text-transform:none}${P} .skin-native .wbtn{font:600 15px var(--body)}
 `;
 
-export const PAPERS_PICKER = '<label>Themes</label><div class="skingrid papers">' + Object.entries(PAPERS).map(([id, t]) => `<button data-skin="${id}"><span class="sw sw-${id}"></span>${t.name}</button>`).join("") + '</div><label>Classics</label>';
+/** Kept working for anyone who already picked it, but not offered until its drawing is redone. */
+const HIDDEN = new Set(["doctorbird"]);
+export const PAPERS_PICKER = '<label>Themes</label><div class="skingrid papers">' + Object.entries(PAPERS).filter(([id]) => !HIDDEN.has(id)).map(([id, t]) => `<button data-skin="${id}"><span class="sw sw-${id}"></span>${t.name}</button>`).join("") + '</div><label>Classics</label>';
 
 // Runs before the page's own applyTheme and applySurface do, and has the last word
 // on what they set: a paper brings its own light or dark.
