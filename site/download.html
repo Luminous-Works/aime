@@ -62,28 +62,29 @@
 </div></header>
 
 <main><div class="wrap">
-  <div class="kicker">Step 2 of 2 · install</div>
+  <div class="kicker">Step 2 · install</div>
   <h1>Download <b>AIME</b></h1>
   <p class="sub">The desktop app is the whole thing: it runs AIME on your computer, keeps it in the tray, and opens Mission Control in its own window.</p>
 
   <div class="grid">
     <div class="box">
       <div class="os"><div class="ic">⊞</div><div><b>Windows</b><span>Windows 10 or 11 · 64-bit · AIME Desktop 0.1.0</span></div></div>
-      <a class="btn" href="#" id="win">Download for Windows</a>
-      <div id="dlNote" role="status"></div>
+      <a class="btn" href="https://github.com/Luminous-Works/aime/releases/download/desktop-v0.1.0/AIME-Desktop-0.1.0-setup.exe" id="win">Download for Windows</a>
+      <div id="dlNote" role="status">About 80 MB. Windows may show a blue screen saying it protected your PC, because this first release is not yet signed with a publisher certificate. Press <b>More info</b>, then <b>Run anyway</b>.</div>
       <div class="alt">Every other system: AIME is one Cloudflare Worker and runs anywhere Node or Docker runs. See <a href="https://github.com/Luminous-Works/aime">the repository</a> for the self-host path.</div>
     </div>
     <div class="box">
       <div class="steps">
-        <div class="step"><div><b>Install it.</b> The installer puts AIME in your apps folder and gives you a desktop icon.</div></div>
-        <div class="step"><div><b>Open it.</b> First run asks for your sign-in: the address of the AIME you use, and your account.</div></div>
-        <div class="step"><div><b>Add your mail.</b> Gmail and others are added inside AIME under Accounts.</div></div>
+        <div class="step"><div><b>Sign up and pay first.</b> On the <a href="join.html">sign-up page</a>: your name, an email and a password, then the $10 plan.</div></div>
+        <div class="step"><div><b>Install it.</b> Open the file you downloaded. It puts AIME on your computer and a shortcut on your desktop.</div></div>
+        <div class="step"><div><b>Add your mail.</b> In AIME, open <b>Accounts</b> and type your email address. Your mail passwords are scrambled and kept on your own computer, never on our servers.</div></div>
+        <div class="step"><div><b>Turn on the brain.</b> Press the gear, then <b>AIME brain</b>, and sign in with the email and password from step 1. That is what lets AIME sort and suggest.</div></div>
       </div>
     </div>
   </div>
 
   <div class="faq">
-    <details open><summary>What do I need?</summary><p>Windows 10 or 11. The app runs AIME on your computer with nothing else to install. To connect Gmail you add it under Accounts inside AIME.</p></details>
+    <details open><summary>What do I need?</summary><p>Windows 10 or 11 and a $10 plan. The app runs AIME on your computer with nothing else to install. Gmail and Yahoo ask for a special app password; AIME tells you how when you add them.</p></details>
     <details><summary>Do I need a server?</summary><p>No. The desktop app starts AIME on this computer and stops it when you quit. If you run AIME somewhere else, sign in to that address instead: <code>http://127.0.0.1:7928</code> is this machine's own AIME.</p></details>
     <details><summary>Where is my mail stored?</summary><p>In AIME's own database on your machine. Nothing is sent anywhere except the model and mail servers you configure.</p></details>
     <details><summary>Do I need Docker?</summary><p>Only if you run your own mail server that way. Gmail connects from inside AIME.</p></details>
@@ -96,11 +97,6 @@
   <span class="sm">© 2026 Luminous Works LLC · AIME 0.1.0</span>
 </div></footer>
 
-<script>
-  document.getElementById('win').addEventListener('click', function (e) {
-    e.preventDefault();
-    document.getElementById('dlNote').textContent = 'The signed installer is being built. Write to owner@luminousworksllc.com and we will send it to you today.';
-  });
-</script>
+
 </body>
 </html>
