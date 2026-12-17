@@ -32,6 +32,14 @@ export async function onRequestPost({ request, env }) {
     return reply({ error: "That email and password do not match. Use the ones from the AIME website." }, 401);
   }
   if (!c.paid_plan || c.ended_at) return reply({ error: "Your plan is not active yet. Finish the $10 sign-up on the AIME website first." }, 402);
-  if (!/^[0-9a-f]{64}$/.test(c.site_key || "")) return reply({ error: "Your AIME is still being set up. We will write to you the moment it is ready." }, 409);
-  return reply({ key: c.site_key });
+  // Made here, the first time, so the desktop app never waits on anything else. The hosted
+  // AIME setup keeps a key that is already there.
+  let key = c.site_key;
+  if (!/^[0-9a-f]{64}$/.test(key || "")) {
+    key = [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    await env.DB.prepare("UPDATE customers SET site_key = ? WHERE email = ? AND (site_key IS NULL OR site_key = '')").bind(key, email).run();
+    const now = await env.DB.prepare("SELECT site_key FROM customers WHERE email = ?").bind(email).first();
+    key = (now && now.site_key) || key;
+  }
+  return reply({ key });
 }

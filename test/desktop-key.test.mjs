@@ -24,10 +24,11 @@ test("wrong password or unknown email is refused alike", async () => {
   assert.equal((await ask(await env({}), { email: "a@b.com", password: "nope" }))[0], 401);
   assert.equal((await ask(await env(null), { email: "a@b.com", password: "right-pass" }))[0], 401);
 });
-test("unpaid, ended and not-yet-built are told apart", async () => {
+test("unpaid and ended are refused, and a missing key is made", async () => {
   assert.equal((await ask(await env({ paid_plan: null }), { email: "a@b.com", password: "right-pass" }))[0], 402);
   assert.equal((await ask(await env({ ended_at: "2026-12-01" }), { email: "a@b.com", password: "right-pass" }))[0], 402);
-  assert.equal((await ask(await env({ site_key: null }), { email: "a@b.com", password: "right-pass" }))[0], 409);
+  const [s2, j2] = await ask(await env({ site_key: null }), { email: "a@b.com", password: "right-pass" });
+  assert.equal(s2, 200); assert.match(j2.key, /^[0-9a-f]{64}$/);
 });
 test("too many wrong tries locks the hour", async () => {
   assert.equal((await ask(await env({}, 10), { email: "a@b.com", password: "right-pass" }))[0], 429);
