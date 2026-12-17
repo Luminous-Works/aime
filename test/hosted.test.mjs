@@ -147,6 +147,10 @@ test("a hosted AIME is the customer's: their name, their address, none of our cr
   assert.doesNotMatch(JSON.stringify({ ...cfg.vars, AIME_HELP: "" }), /tony|pickle|owner@/i);
   assert.equal(cfg.d1_databases[0].database_name, "aime-ada");
   assert.match(welcomeLetter(c, "https://x.workers.dev"), /Hi Ada,[\s\S]*ada@agents/);
+  // The letter tells a first-timer exactly what the app will ask for, in the app's words.
+  const letter = welcomeLetter(c, "https://x.workers.dev");
+  assert.match(letter, /Your AIME address:\s+https:\/\/x\.workers\.dev\n/);
+  assert.match(letter, /Password:\s+the one you chose on the website/);
 });
 test("one person's letters never reach another's reply", async () => {
   const DB = d1();

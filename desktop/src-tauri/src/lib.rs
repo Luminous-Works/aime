@@ -88,18 +88,53 @@ struct AppState {
     launch: AtomicU64,
 }
 
-/// "example.com/" -> "http://example.com"; keeps http:// and https:// as typed.
+/// What was typed or pasted -> the address AIME talks to.
+/// - A whole pasted line ("Sign in here: https://x.workers.dev/login") is read for the address in it.
+/// - No http:// or https:// at the front: http:// for this computer or a home network, https:// for the rest.
+/// - A web (https) address is cut back to the site itself, so a "/login" on the end does no harm.
+/// - A local http address keeps any path prefix ("http://127.0.0.1:7928/aime"), as before.
 fn normalize_url(u: &str) -> String {
     let t = u.trim();
     if t.is_empty() {
         return String::new();
     }
-    let with_scheme = if t.starts_with("http://") || t.starts_with("https://") {
-        t.to_string()
-    } else {
-        format!("http://{t}")
+    // Take the address out of whatever was pasted around it.
+    let start = [t.find("https://"), t.find("http://")].into_iter().flatten().min();
+    let word = match start {
+        Some(i) => &t[i..],
+        None => t
+            .split_whitespace()
+            .find(|w| w.contains('.') || w.starts_with("localhost"))
+            .unwrap_or(t),
     };
-    with_scheme.trim_end_matches('/').to_string()
+    let word = word.split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>')).next().unwrap_or("");
+    let word = word.trim_end_matches(|c: char| matches!(c, '.' | ',' | ';' | ')' | ']'));
+    if word.is_empty() {
+        return String::new();
+    }
+    let (scheme, rest) = if let Some(r) = word.strip_prefix("https://") {
+        ("https", r)
+    } else if let Some(r) = word.strip_prefix("http://") {
+        ("http", r)
+    } else {
+        ("", word)
+    };
+    let rest = rest.split(['?', '#']).next().unwrap_or("");
+    let (hostport, path) = match rest.find('/') {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, ""),
+    };
+    let host = hostport.rsplit_once(':').map(|(h, p)| if p.chars().all(|c| c.is_ascii_digit()) { h } else { hostport }).unwrap_or(hostport);
+    let local = matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]")
+        || host.starts_with("192.168.")
+        || host.starts_with("10.")
+        || (host.starts_with("172.") && host.split('.').nth(1).and_then(|n| n.parse::<u8>().ok()).is_some_and(|n| (16..=31).contains(&n)));
+    let scheme = if scheme.is_empty() { if local { "http" } else { "https" } } else { scheme };
+    if scheme == "https" {
+        format!("https://{hostport}")
+    } else {
+        format!("http://{hostport}{}", path.trim_end_matches('/'))
+    }
 }
 
 fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -1047,9 +1082,10 @@ async fn fetch_counts(server: &Server) -> Result<(u64, serde_json::Value), Strin
         .header("authorization", format!("Basic {cred}"))
         .send()
         .await
-        .map_err(|e| format!("Cannot reach {base}: {e}"))?;
+        .map_err(|e| format!("I could not reach {base}. Check that it is the address from your welcome letter (it starts with https://) and that this computer is online. ({e})"))?;
     match r.status().as_u16() {
-        401 => return Err("Wrong password for that server.".into()),
+        401 => return Err("That password did not work. Use the password you chose on the AIME website. If you forgot it, press \"Forgot your password?\" on the site.".into()),
+        404 => return Err("That address is not an AIME. Copy the \"Sign in here\" address from your welcome letter.".into()),
         s if !(200..300).contains(&s) => return Err(format!("The server answered {s}.")),
         _ => {}
     }
@@ -1735,6 +1771,25 @@ mod tests {
         assert!(is_local_url("http://127.0.0.1:7928"));
         assert!(is_local_url("http://localhost:8787/"));
         assert!(!is_local_url("https://aime.example.com"));
+    }
+
+    // Customers paste what the welcome letter says; the app must cope.
+    #[test]
+    fn normalize_url_forgives_what_people_paste() {
+        // The letter's "Sign in here" line, /login and all.
+        assert_eq!(normalize_url("https://ada-aime.example.workers.dev/login"), "https://ada-aime.example.workers.dev");
+        assert_eq!(normalize_url("  Sign in here:     https://ada-aime.example.workers.dev/login  "), "https://ada-aime.example.workers.dev");
+        // No scheme on a web address means https, not http.
+        assert_eq!(normalize_url("ada-aime.example.workers.dev"), "https://ada-aime.example.workers.dev");
+        assert_eq!(normalize_url("ada-aime.example.workers.dev/"), "https://ada-aime.example.workers.dev");
+        // This computer and the home network stay http, and keep their path prefix.
+        assert_eq!(normalize_url("127.0.0.1:7928"), "http://127.0.0.1:7928");
+        assert_eq!(normalize_url("localhost:8787/"), "http://localhost:8787");
+        assert_eq!(normalize_url("http://127.0.0.1:7928/aime/"), "http://127.0.0.1:7928/aime");
+        assert_eq!(normalize_url("192.168.1.20:7928"), "http://192.168.1.20:7928");
+        // Trailing punctuation from a sentence, and the empty case.
+        assert_eq!(normalize_url("https://a.example.com/login."), "https://a.example.com");
+        assert_eq!(normalize_url("   "), "");
     }
 
     #[test]

@@ -87,15 +87,15 @@
 
   <div class="welcome hidden" id="step-signin">
     <div class="big">Sign in to <b>AIME</b></div>
-    <div class="sub" id="signinLead">Use the account you made on the AIME website.</div>
+    <div class="sub" id="signinLead">Paste the address from your welcome letter, then type the password you chose on the AIME website.</div>
     <div class="found card" id="foundLocal" style="display:none">
       <div class="state"><span class="dot ok"></span><div><div class="name">AIME on this computer</div><div class="ver" id="foundUrl"></div></div></div>
       <button class="primary" id="useLocal">Use it</button>
     </div>
     <div class="form" id="signinForm">
-      <div><label for="on-url">Server address</label><input id="on-url" placeholder="http://127.0.0.1:7928" autocomplete="off" spellcheck="false"></div>
+      <div><label for="on-url">Your AIME address</label><input id="on-url" placeholder="Paste it from your welcome letter" autocomplete="off" spellcheck="false"></div>
       <div class="row">
-        <div><label for="on-username">User name</label><input id="on-username" placeholder="you or your email" autocomplete="username" spellcheck="false"></div>
+        <div><label for="on-username">Your email</label><input id="on-username" placeholder="any name works" autocomplete="username" spellcheck="false"></div>
         <div><label for="on-password">Password</label><div class="pw"><input id="on-password" type="password" autocomplete="current-password"><button type="button" id="on-reveal" aria-label="Show password" aria-pressed="false">Show</button></div></div>
       </div>
     </div>
@@ -104,7 +104,7 @@
       <button class="primary" id="signin">Sign in</button>
       <button id="skip">Skip for now</button>
     </div>
-    <div class="fine">The sign-in stays on this machine only.</div>
+    <div class="fine">The sign-in stays on this machine only. Stuck? Write to <a href="mailto:owner@luminousworksllc.com?subject=Help%20signing%20in%20to%20AIME">owner@luminousworksllc.com</a>. A person reads it.</div>
   </div>
 
   <div class="welcome hidden" id="step-mail">
@@ -215,7 +215,7 @@
     }
     $('signinLead').textContent = localSignIn
       ? 'AIME on this computer is ready: use it, or sign in to another AIME.'
-      : 'Enter the address and sign-in of the AIME you use.';
+      : 'Paste the address from your welcome letter (the "Sign in here" line is fine as it is), then your password.';
   };
   let useLocal = false;
   $('useLocal').onclick = () => {
