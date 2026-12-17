@@ -113,21 +113,46 @@ function hibiscus(r, fill, deep) {
   for (let i = 0; i < 15; i++) { const t = 0.45 + (i / 15) * 0.55, x = 62 * t, y = -46 * t - 6 * Math.sin(t * 3); s += `<circle cx="${n1(x + (i % 2 ? 6 : -5))}" cy="${n1(y + (i % 3) * 4 - 4)}" r="2.6" fill="#f9a10f"/>`; }
   return s + [0, 1, 2, 3].map((i) => `<circle cx="${62 + i * 3}" cy="${-52 + i * 5}" r="2.8" fill="#ba1515"/>`).join("");
 }
+// Jamaica's doctor bird, the red-billed streamertail: emerald body, velvet-black cap and
+// crest, a slender coral bill with a black tip, and two long black streamers that cross.
+// Drawn facing -x; the page flips him to fly toward the flowers.
 const bird = () =>
-  `<path d="M70 40C120 90 190 120 300 118" fill="none" stroke="#10261c" stroke-width="5" stroke-linecap="round"/><path d="M66 48C100 120 160 180 262 214" fill="none" stroke="#10261c" stroke-width="5" stroke-linecap="round"/>` +
-  `<path d="M6-34C30-40 60-18 84 20 92 36 88 52 74 56 40 58 2 36-14 4-20-16-12-30 6-34Z" fill="url(#b1)"/><path d="M-12 6C4 34 36 54 70 56 50 40 20 22 4-6Z" fill="#b9ec6a" opacity=".55"/>` +
-  `<path d="M22-18C40-70 90-128 168-150 160-96 120-40 62 8 44 10 26 0 22-18Z" fill="url(#b2)" stroke="#045f86" stroke-width="1"/><path d="M34-16C60-60 100-104 156-140M44-8C74-44 112-84 150-118M54 0C82-26 112-56 138-88" fill="none" stroke="#045f86" stroke-width="1.6" opacity=".6"/>` +
-  `<path d="M14-10C-6-50-14-96 0-150 36-118 52-66 46-14 36-2 22-2 14-10Z" fill="#3dc2ec" stroke="#045f86" stroke-width="1" opacity=".92"/><path d="M22-14C10-56 4-96 4-136M32-14C28-54 18-92 12-126" fill="none" stroke="#045f86" stroke-width="1.4" opacity=".5"/>` +
-  `<path d="M8-44C-10-58-36-50-40-30-42-14-28-2-10-4 8-8 18-28 8-44Z" fill="#12271d"/><path d="M4-46C12-52 22-50 26-44 18-44 12-40 8-36Z" fill="#12271d"/><path d="M-39-30Q-76-34-112-18-76-26-39-22Z" fill="#d81f1f" stroke="#8c0d0d" stroke-width=".7"/><circle cx="-24" cy="-31" r="4.4" fill="#fff"/><circle cx="-24.6" cy="-31" r="3.1" fill="#0a0a0a"/><circle cx="-25.6" cy="-32.2" r="1" fill="#fff"/>` +
-  `<path d="M-8 0C0 8 12 12 24 12M2 14C14 24 28 28 42 28M18 30C30 38 44 42 58 42" fill="none" stroke="#2c7d14" stroke-width="1.3" opacity=".6"/>`;
+  // the streamers: tapered ribbons, not lines, each with a faint sheen along its edge
+  `<path d="M58 34C140 70 230 92 330 118C380 131 420 150 452 176C410 158 372 146 330 136C232 112 140 88 52 46Z" fill="url(#bt)"/>` +
+  `<path d="M54 40C126 110 196 160 286 196C334 214 376 238 404 268C368 244 330 228 286 212C196 178 122 124 46 50Z" fill="url(#bt)"/>` +
+  `<path d="M70 40C160 76 250 98 330 120C376 132 414 150 446 172" fill="none" stroke="#3b6f62" stroke-width=".9" opacity=".55"/>` +
+  `<path d="M60 48C130 112 200 160 286 200C330 218 368 238 398 262" fill="none" stroke="#3b6f62" stroke-width=".9" opacity=".5"/>` +
+  // the tail's short feathers at the rump
+  `<path d="M40 22C66 26 86 34 98 48 78 46 60 44 44 40Z" fill="#0e2a22"/>` +
+  // far wing, soft with motion
+  `<g filter="url(#bm)" opacity=".5" transform="translate(30 -12) scale(.78)"><path d="M0 0C30-50 84-92 150-110 128-70 92-34 44 8Z" fill="url(#bw)"/></g>` +
+  // body: iridescent emerald, darker below
+  `<path d="M-6-38C22-44 54-24 74 6 84 22 82 40 66 46 38 54 6 40-12 14-24-6-24-30-6-38Z" fill="url(#bb)"/>` +
+  `<path d="M-14 0C-2 22 22 40 52 46 36 34 12 18-2-6Z" fill="#7ff0b8" opacity=".28"/>` +
+  `<path d="M2-28C16-30 32-22 42-10" fill="none" stroke="#c6ffe2" stroke-width="1.4" opacity=".45" stroke-linecap="round"/>` +
+  // near wing: dark bronze-green primaries, each feather its own edge
+  `<g transform="translate(22 -14) scale(.74)"><path d="M0 0C24-60 82-118 172-150 160-104 120-56 60 8 40 12 10 10 0 0Z" fill="url(#bw)"/><path d="M14-2C46-54 96-104 160-138M26 4C60-40 104-84 156-118M38 8C70-26 104-60 146-96M48 10C76-14 104-40 132-70" fill="none" stroke="#a9c9a0" stroke-width="1" opacity=".35"/></g>` +
+  // head: velvet-black cap and the crest plumes lying back over the nape
+  `<path d="M6-44C-8-58-34-54-40-34-44-18-32-4-14-6 4-8 16-26 6-44Z" fill="url(#bh)"/>` +
+  `<path d="M0-48C18-60 40-58 58-48 40-50 22-46 8-38Z" fill="#05110d"/><path d="M4-44C22-50 40-46 52-36 36-40 20-36 10-32Z" fill="#0b211a"/>` +
+  `<path d="M-30-44C-22-52-10-54 0-50" fill="none" stroke="#2f6b57" stroke-width="1" opacity=".6"/>` +
+  // bill: slender, gently curved, coral to a black tip
+  `<path d="M-39-30C-62-34-88-31-118-22-88-27-62-24-38-22Z" fill="url(#bl)"/>` +
+  // eye: small and dark, one point of light
+  `<circle cx="-25" cy="-31" r="3.3" fill="#020504"/><circle cx="-26" cy="-32.2" r=".95" fill="#fff" opacity=".9"/>`;
 function doctorbird(left) {
-  const r = seeded(left ? 9 : 14), lf = leaf(["#7fce35", "#4fa31f", "#2d6d12"], 32, true), col = "#5c8a2c";
-  const defs = lin("h1", "#8d0c0c", "#ba1515", "#dd3a2e") + lin("h2", "#e06a00", "#f9a10f", "#ffc04d") + lin("h3", "#eeb400", "#f8da00", "#fff07a") + `<linearGradient id="b1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8be33f"/><stop offset=".55" stop-color="#4fb51e"/><stop offset="1" stop-color="#23790f"/></linearGradient><linearGradient id="b2" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#02a7dd"/><stop offset="1" stop-color="#7fdcf7"/></linearGradient>`;
-  const H = (x, y, s, f, d) => g(x, y, r() * 72, s, hibiscus(r, f, d)), RED = ["h1", "#5e0606"], ORA = ["h2", "#a33a00"], YEL = ["h3", "#b86a00"];
+  const r = seeded(left ? 9 : 14), lf = leaf(["#5c9a3c", "#3b7426", "#22501a"], 32, true), col = "#46702e";
+  const defs = lin("h1", "#8d0c0c", "#ba1515", "#dd3a2e") + lin("h2", "#c2412f", "#e8735a", "#f5a08a") + lin("h3", "#d97a86", "#f0a7ae", "#fbd5d6") + `<linearGradient id="bt" x1="0" y1="0" x2="1" y2=".4"><stop offset="0" stop-color="#0a1e18"/><stop offset=".5" stop-color="#050d0b"/><stop offset="1" stop-color="#11241f" stop-opacity=".85"/></linearGradient>` +
+    `<radialGradient id="bb" cx=".3" cy=".3" r=".9"><stop offset="0" stop-color="#3ff0a6"/><stop offset=".45" stop-color="#0fae6e"/><stop offset="1" stop-color="#05573a"/></radialGradient>` +
+    `<linearGradient id="bw" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1d3b2c"/><stop offset=".6" stop-color="#355440"/><stop offset="1" stop-color="#4e6a52" stop-opacity=".9"/></linearGradient>` +
+    `<radialGradient id="bh" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#1c3a31"/><stop offset="1" stop-color="#020806"/></radialGradient>` +
+    `<linearGradient id="bl" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#e2352a"/><stop offset=".8" stop-color="#d42a22"/><stop offset="1" stop-color="#1a0605"/></linearGradient>` +
+    `<filter id="bm" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/></filter>`;
+  const H = (x, y, s, f, d) => g(x, y, r() * 72, s, hibiscus(r, f, d)), RED = ["h1", "#5e0606"], ORA = ["h2", "#7c2216"], YEL = ["h3", "#9c3f4c"];
   const body = left
     ? stem(0, 640, 70, 480, 150, 330, col, 5, [[0.25, 1, 0.95], [0.5, -1, 1], [0.75, 1, 0.9]], lf) + stem(60, 640, 190, 560, 250, 480, col, 4, [[0.5, 1, 0.8], [0.6, -1, 0.85]], lf) + H(150, 330, 0.68, ...YEL) + H(236, 480, 0.6, ...ORA) + H(80, 540, 0.95, ...RED)
     : stem(900, 900, 800, 660, 800, 470, col, 7, [[0.3, 1, 1.3], [0.5, -1, 1.4], [0.75, 1, 1.2]], lf) + stem(840, 900, 600, 800, 420, 620, col, 7, [[0.3, -1, 1.4], [0.45, 1, 1.4], [0.65, -1, 1.3], [0.82, 1, 1.2]], lf) + stem(760, 900, 480, 860, 240, 800, col, 6, [[0.4, -1, 1.2], [0.6, 1, 1.1], [0.8, -1, 1.1]], lf) +
-      H(800, 470, 1, ...YEL) + H(415, 615, 1.05, ...ORA) + H(240, 800, 0.85, ...RED) + H(620, 660, 1.35, ...RED) + H(480, 815, 0.95, ...YEL) + H(800, 760, 1.35, ...ORA) + `<g transform="translate(-20 700) scale(-1 1) rotate(-6)">${bird()}</g>`;
+      H(800, 470, 1, ...YEL) + H(415, 615, 1.05, ...ORA) + H(240, 800, 0.85, ...RED) + H(620, 660, 1.35, ...RED) + H(480, 815, 0.95, ...YEL) + H(800, 760, 1.35, ...ORA) + `<g transform="translate(250 600) scale(-1.3 1.3) rotate(-10)">${bird()}</g>`;
   return left ? page(340, 640, defs, body, "xMinYMax meet") : page(900, 900, defs, body).replace('"0 0 900 900"', '"-360 0 1260 900"'); // room on the left for him to fly in
 }
 
