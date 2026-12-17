@@ -18,8 +18,8 @@
     { "binding": "DB", "database_name": "aime", "database_id": "6d6b307e-947a-40b3-9101-860a28cc8776" }
   ],
   "vars": {
-    "PAYPAL_ENV": "sandbox",
-    "PAYPAL_CLIENT_ID": "AT1iSe3sDCd_xZYks_IymK0SB2j4NKy68q-sl9W68N8jCdMATeF-j8E310dQJ-H0hpFtUBGksrBbbE7k",
-    "PAYPAL_PLAN_PERSONAL": "P-56399419CR137013JNMQKDMQ"
+    "PAYPAL_ENV": "live",
+    "PAYPAL_CLIENT_ID": "BAAjfPW9cdl2eVzXUf4UGWEjkq4C3YiDviyMuAYNV-knKIZ9zmJfUGMEmmhSG_n6VGfpcA-4-FN6Pxk148",
+    "PAYPAL_PLAN_PERSONAL": "P-6Y083227WN2665949NMR5XSY"
   }
 }
