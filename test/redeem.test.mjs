@@ -58,3 +58,16 @@ test("the script and the site hash a code the same way", async () => {
   assert.match(c, /^AIME-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
   assert.equal(hashOf(c), await codeHash(c));
 });
+
+test("an account on a free month can sign up again, to pay; a paying one cannot", async () => {
+  const { onRequestPost: signup } = await import("../site/functions/api/signup.js");
+  const row = async (extra) => ({ id: "c1", email: "a@b.com", handle: "ada", ready_at: null, paid_plan: "personal", ended_at: null, free_until: null, password_hash: await hashPassword("long-enough-pw", SALT, 1000), salt: SALT, rounds: 1000, ...extra });
+  const run = async (r) => {
+    const db = { prepare(sql) { const q = { bind() { return q; }, async all() { return { results: [] }; }, async run() { return {}; },
+      async first() { return /FROM customers WHERE email/.test(sql) ? r : /handle = \?/.test(sql) ? null : null; } }; return q; } };
+    const res = await signup({ request: new Request("https://x", { method: "POST", body: JSON.stringify({ name: "Ada", email: "a@b.com", password: "long-enough-pw", handle: "adalove", plan: "personal" }) }), env: { DB: db } });
+    return res.status;
+  };
+  assert.equal(await run(await row({ free_until: "2999-01-01T00:00:00.000Z" })), 200);
+  assert.equal(await run(await row({})), 409);
+});

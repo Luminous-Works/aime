@@ -29,7 +29,7 @@ export async function onRequestPost({ request, env }) {
   const mine = await env.DB.prepare("SELECT * FROM customers WHERE email = ?").bind(email).first();
   if (mine) {
     const taken = () => json({ error: "That email already has an account. Use the same password to finish paying, or write to us." }, 409);
-    if (mine.paid_plan && !mine.ended_at) return taken();
+    if (mine.paid_plan && !mine.ended_at && !mine.free_until) return taken(); // a free month may still sign up, to pay
     if ((await hashPassword(password, mine.salt, mine.rounds || ROUNDS)) !== mine.password_hash) return taken();
   }
   const other = await env.DB.prepare("SELECT email FROM customers WHERE handle = ?").bind(handle).first();

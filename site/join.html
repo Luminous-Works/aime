@@ -87,11 +87,13 @@
         <p class="sub" id="what">Personal: $10 a month, up to 1,000 replies a month. Cancel anytime.</p>
         <div class="pay">
           <button class="btn" id="go" type="submit" hidden>Join the list</button>
+          <div class="field" id="codeField" hidden><label for="code">Your redeem code</label><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AIME-XXXX-XXXX-XXXX"><small>One free month, full use. No payment now.</small></div>
           <div id="ppbuttons" aria-label="Ways to pay"></div>
+          <button class="btn" id="goCode" type="submit" hidden>Start my free month</button>
           <button class="btn paypal" id="goPaypal" type="submit" hidden><span class="pp">P</span>Continue with PayPal</button>
         </div>
         <div id="note" role="status"></div>
-        <p class="sub" style="margin-top:14px">Have a redeem code? <a href="redeem.html">Use it here</a>.</p>
+        <p class="sub" style="margin-top:14px" id="codeLine"><a href="#" id="haveCode">Have a redeem code?</a></p>
       </form>
       <div class="fine">Already have one? <a href="signin.html">Sign in</a>, or write to <a href="mailto:owner@luminousworksllc.com">owner@luminousworksllc.com</a>.</div>
     </div>
@@ -158,8 +160,42 @@
   // Where the buttons cannot load (a blocker, an old browser), PayPal's own page still can.
   if (!waiting) drawButtons().catch((e) => { console.error(e); $('ppbuttons').hidden = true; $('goPaypal').hidden = false; });
 
+  // A redeem code: one box on this form. The account is made, then the code is used, in one go.
+  let codeMode = false;
+  $('haveCode').addEventListener('click', (e) => {
+    e.preventDefault();
+    codeMode = !codeMode;
+    $('codeField').hidden = !codeMode;
+    $('goCode').hidden = !codeMode;
+    $('ppbuttons').hidden = codeMode;
+    $('goPaypal').hidden = true;
+    $('haveCode').textContent = codeMode ? 'No code? Pay with PayPal instead' : 'Have a redeem code?';
+    $('what').textContent = codeMode ? 'Redeem a code: one free month of AIME, full use. Nothing is charged.' : 'Personal: $10 a month, up to 1,000 replies a month. Cancel anytime.';
+    if (!codeMode && !$('ppbuttons').childElementCount) $('goPaypal').hidden = false;
+    if (codeMode) $('code').focus();
+  });
+  async function redeemNow() {
+    note('Making your account...');
+    await post('/api/signup', { name: $('name').value, email: $('email').value, password: $('password').value, handle: $('handle').value, plan: 'personal' });
+    note('Checking your code...');
+    const r = await post('/api/redeem', { email: $('email').value, password: $('password').value, code: $('code').value });
+    $('joinForm').after($('note')); // out of the form, which is about to go
+    $('joinForm').hidden = true;
+    $('codeLine').hidden = true;
+    note('You are in. Your free month runs until ' + new Date(r.until).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) + '. Next, download the app and sign in with this email and password.');
+    const a = document.createElement('a');
+    a.className = 'btn'; a.href = 'download.html'; a.textContent = 'Download AIME for Windows'; a.style.display = 'inline-block'; a.style.marginTop = '16px';
+    $('note').after(a);
+  }
+
   $('joinForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (codeMode) {
+      $('goCode').disabled = true;
+      try { await redeemNow(); } catch (err) { problem(err); }
+      $('goCode').disabled = false;
+      return;
+    }
     if (!waiting && $('goPaypal').hidden) return; // Enter in a field: the buttons below do the paying
     $('go').disabled = $('goPaypal').disabled = true;
     try {
