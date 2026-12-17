@@ -6,6 +6,9 @@
 //
 // Only a hash of each code is stored, so the printed list is the only copy.
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { randomBytes, createHash } from "node:crypto";
 
 const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
@@ -20,7 +23,13 @@ function main(args) {
   const now = new Date().toISOString();
   const q = "CREATE TABLE IF NOT EXISTS redeem_codes (hash TEXT PRIMARY KEY, days INTEGER NOT NULL, made_at TEXT NOT NULL, used_by TEXT, used_at TEXT);" +
     codes.map((c) => `INSERT INTO redeem_codes (hash, days, made_at) VALUES ('${hashOf(c)}', ${days}, '${now}');`).join("");
-  const r = spawnSync("npx", ["wrangler", "d1", "execute", "aime", "--remote", "--yes", "--command", q], { encoding: "utf8", shell: process.platform === "win32" });
+  // A file, not --command: on Windows the shell would split the SQL at every space.
+  const dir = mkdtempSync(join(tmpdir(), "aime-codes-"));
+  const file = join(dir, "codes.sql");
+  writeFileSync(file, q);
+  let r;
+  try { r = spawnSync("npx", ["wrangler", "d1", "execute", "aime", "--remote", "--yes", "--file", file], { encoding: "utf8", shell: process.platform === "win32" }); }
+  finally { rmSync(dir, { recursive: true, force: true }); }
   if (r.status !== 0) { console.error((r.stdout || "") + (r.stderr || "")); process.exit(1); }
   console.log("\n" + n + " code" + (n > 1 ? "s" : "") + ", " + days + " days each. This list is the only copy:\n");
   for (const c of codes) console.log("  " + c);
