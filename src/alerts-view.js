@@ -81,6 +81,7 @@ function lookForNews(){
   if(view!=='chat'||document.hidden) pollChat();
   // This server's own mailboxes every time, the person's mail every minute, the rest every five.
   api('/api/alerts/poll?depth='+(n%15===0?2:n%3===0?1:0)).then(function(r){
+    pageCheck(r.page);
     var h=heard(),news=[],places={};
     (r.looked||[]).forEach(function(a){places[a]=[]});
     (r.mail||[]).forEach(function(m){(places[m.account]=places[m.account]||[]).push(m)});

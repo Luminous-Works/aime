@@ -28,3 +28,9 @@ test("the page offers them once and still parses", () => {
   for (const id of Object.keys(PAPERS)) assert.equal(html.split(`data-skin="${id}"`).length, 2);
   assert.doesNotThrow(() => new Function(html.slice(html.indexOf("<script>") + 8, html.indexOf("</script>"))));
 });
+test("the sidebar folds, and every page in it has an icon of its own", async () => {
+  const { SIDE_SCRIPT } = await import("../src/sidebar-view.js");
+  const html = renderConsole("x", "0.1.0"), nav = html.slice(html.indexOf("<nav>"), html.indexOf("</nav>"));
+  assert.equal(nav.split('id="sideBtn"').length, 2);
+  for (const [, v] of nav.matchAll(/data-v="(\w+)"/g)) assert.ok(SIDE_SCRIPT.includes(v + ":'"), v);
+});

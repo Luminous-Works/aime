@@ -33,6 +33,13 @@ import { getOwner, ownerOf } from "./owner.js";
 import { senderVerdict } from "./sender.js";
 import { mayReply, ownerPasswordOk, fromAnotherSite } from "./plan.js";
 
+// Which version of the page this AIME serves, so an open window knows when it is old.
+let pageHash = "";
+function pageId() {
+  if (!pageHash) { let h = 0; for (const c of renderConsole("", "")) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; pageHash = (h >>> 0).toString(36); }
+  return pageHash;
+}
+
 const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_BODY = 6000;
 const BRAIN_TIMEOUT_MS = 25000; // a hung model endpoint must not hold a reply forever
@@ -467,7 +474,7 @@ export default {
       if (who.role !== "owner") return new Response("forbidden", { status: 403 });
       if (url.pathname.startsWith("/api/alerts") || url.pathname.startsWith("/api/reminders")) {
         await ensureDesk(env.DB);
-        return serveAlerts(request, env, url, (c) => mailCall(env, c, () => runTool(env.DB, env, { agent: "owner", ownerAsked: true, server: c.server, tool: c.tool, args: c.args })));
+        return serveAlerts(request, env, url, (c) => mailCall(env, c, () => runTool(env.DB, env, { agent: "owner", ownerAsked: true, server: c.server, tool: c.tool, args: c.args })), pageId());
       }
       if (url.pathname.startsWith("/api/cleanup/")) {
         return serveCleanup(request, env, url, (c) => mailCall(env, c, () => runTool(env.DB, env, { agent: "owner", ownerAsked: true, server: c.server, tool: c.tool, args: c.args })), (messages) => askModel(env, messages, { maxTokens: 700, timeoutMs: 45000 }), agents);

@@ -134,7 +134,7 @@ export async function poll(env, call, depth = 0, gatherMail = gather) {
 
 // ---------- HTTP routes: /api/alerts and /api/reminders, for the owner ----------
 
-export async function serveAlerts(request, env, url, call) {
+export async function serveAlerts(request, env, url, call, page = "") {
   const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   const p = url.pathname, get = request.method === "GET", post = request.method === "POST";
   const body = () => request.json().catch(() => ({}));
@@ -144,7 +144,7 @@ export async function serveAlerts(request, env, url, call) {
     await setSetting(env.DB, "alerts", JSON.stringify(v));
     return json({ ok: true, ...v });
   }
-  if (p === "/api/alerts/poll" && get) return json(await poll(env, call, Number(url.searchParams.get("depth")) || 0));
+  if (p === "/api/alerts/poll" && get) return json({ ...(await poll(env, call, Number(url.searchParams.get("depth")) || 0)), page });
   const sound = /^\/api\/alerts\/sound\/([a-z-]+)$/.exec(p);
   if (sound && get) {
     if (!Object.hasOwn(SOUNDS, sound[1])) return json({ error: "no such sound" }, 404);
