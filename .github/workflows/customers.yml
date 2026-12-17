@@ -1,0 +1,51 @@
+name: customers
+
+# Sets up the AIME each new customer paid for (their own Worker, database and address)
+# and sends them their welcome letter, every five minutes, on GitHub's computers, so it
+# does not depend on anyone's PC being on. It does nothing until the secret
+# CLOUDFLARE_API_TOKEN exists. The run's output is not printed: this repository is
+# public and the output names customers.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: customers
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check the token is there
+        id: gate
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "No token yet; nothing to do."; echo "go=no" >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == 'yes'
+        with:
+          ref: feat/dashboard-polish
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.go == 'yes'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        if: steps.gate.outputs.go == 'yes'
+        run: npm ci
+      - name: Set up whoever has paid
+        if: steps.gate.outputs.go == 'yes'
+        run: |
+          set +e
+          node scripts/new-customer.mjs > "$RUNNER_TEMP/out.txt" 2>&1
+          code=$?
+          echo "finished with exit code $code; $(grep -c . "$RUNNER_TEMP/out.txt") lines of output kept private"
+          exit $code
