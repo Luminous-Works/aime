@@ -192,3 +192,21 @@ test("the website's Sign in finds your AIME, and says so when it is not ready", 
   assert.equal((await ask(" Ada@agents.luminousworksllc.com ")).url, "https://aime-ada.w.workers.dev/login");
   assert.equal((await ask("ada@gmail.com")).s, 400);
 });
+test("a forged sender is nobody", async () => {
+  const { senderVerdict: v } = await import("../src/sender.js");
+  const AR = (x) => ({ key: "authentication-results", value: x }), cf = (x) => AR("mx.cloudflare.net; " + x), ada = "ada@example.com";
+  const same = (headers, o = {}) => v({ headers, envelope: ada, from: "Ada <" + ada + ">", ...o });
+  assert.equal(same([cf("spf=pass; dkim=pass; dmarc=pass")]), "verified");
+  assert.equal(same([cf("dkim=pass header.d=example.com header.s=x; dmarc=pass header.from=example.com policy.dmarc=none; spf=none (mx.cloudflare.net: no SPF) smtp.helo=a; spf=pass smtp.mailfrom=" + ada)]), "verified");
+  assert.equal(same([cf("spf=fail; dkim=none; dmarc=fail")]), "failed");
+  assert.equal(same([cf("spf=softfail; dmarc=none")]), "failed");
+  assert.equal(same([cf("spf=fail; dmarc=none"), cf("dmarc=pass")]), "failed"); // their own header under Cloudflare's
+  assert.equal(same([cf("spf=fail (dmarc=pass); dmarc=fail")]), "failed"); // hidden in a comment
+  assert.equal(same([cf("spf=pass; dmarc=pass")], { from: "mallory@evil.test" }), "failed"); // Ada on the envelope, a real pass for somebody else
+  assert.equal(same([cf("spf=pass; dmarc=pass")], { envelope: "mallory@evil.test" }), "failed");
+  assert.equal(same([cf("spf=fail; dkim=pass header.d=evil.test; dmarc=none")]), "failed"); // a good signature, the wrong signer
+  assert.equal(same([cf("spf=fail; dkim=pass header.d=example.com; dmarc=none")]), "verified");
+  assert.equal(same([cf("spf=pass; dmarc=none")]), "verified");
+  assert.equal(v({ headers: [cf("spf=fail; dmarc=none")], envelope: "bounces@cf-bounce.a.test", from: ada, ours: "bounces@cf-bounce.a.test" }), "failed");
+  assert.equal(same([]), "unchecked"); assert.equal(same([AR("mx.evil.test; dmarc=pass")]), "unchecked");
+});

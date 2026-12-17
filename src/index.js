@@ -27,6 +27,7 @@ import { serveVoice } from "./voice.js";
 import { roster, rosterOf, modelConfig, serveSettings } from "./settings.js";
 import { cookieOk, hosted, serveSignIn, toSignIn } from "./signin.js";
 import { getOwner, ownerOf } from "./owner.js";
+import { senderVerdict } from "./sender.js";
 import { mayReply, ownerPasswordOk, fromAnotherSite } from "./plan.js";
 
 const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -100,13 +101,23 @@ export class EmailAgent extends Agent {
     const me = await getOwner(this.env.DB, this.env);
     // Mail we sent ourselves via Email Sending carries a bounces@cf-bounce.<our domain> envelope;
     // for that one case, the real sender is the From header.
-    if (from.toLowerCase() === "bounces@cf-bounce." + (me.mailbox.split("@")[1] || me.domain) && parsed.from && parsed.from.address) from = String(parsed.from.address);
+    const ours = "bounces@cf-bounce." + (me.mailbox.split("@")[1] || me.domain);
+    const proof = senderVerdict({ headers: parsed.headers, envelope: from, from: parsed.from && parsed.from.address, ours });
+    if (from.toLowerCase() === ours && parsed.from && parsed.from.address) from = String(parsed.from.address);
     const subject = String(parsed.subject || "(no subject)");
     const body = (parsed.text || parsed.html || "").slice(0, MAX_BODY);
 
     // Loop guard: never answer a machines' auto-reply/auto-notify/out-of-office.
     if (isAutoReplyEmail(parsed.headers || [])) {
       console.log(`[aime] skipped auto-reply from ${from}`);
+      return;
+    }
+
+    // A letter that cannot prove who sent it is nobody's: no answer, no
+    // acknowledgement (it would land on whoever was impersonated), nothing learned.
+    if (proof === "failed") {
+      try { await logEvent(this.env.DB, { kind: "dropped", sender: from, reason: "unproven-sender" }); } catch (e) {}
+      console.log(`[aime] dropped <${from}>: the sender could not be proven`);
       return;
     }
 
@@ -231,7 +242,8 @@ export class EmailAgent extends Agent {
     let tools = [];
     try {
       const caller = who.mode === "owner" ? "owner" : who.mode === "agent" ? who.agent : "";
-      if (caller) tools = scopedTools(await listServers(this.env.DB), caller);
+      // An app may act only on a letter whose sender was proven.
+      if (caller && proof === "verified") tools = scopedTools(await listServers(this.env.DB), caller);
     } catch (e) {
       console.error(`[aime] mcp tools read failed: ${e && e.message}`);
     }

@@ -4,6 +4,7 @@
 // are injected so nothing here touches Cloudflare directly.
 import { canonicalAddress } from "./core.js";
 import { getOwner } from "./owner.js";
+import { senderVerdict } from "./sender.js";
 
 // The crew on this server. Customers bring their own agents (Hermes, OpenClaw,
 // their own assistant...), so this is a default only: the roster saved in
@@ -107,6 +108,7 @@ export async function receive({ env, message, domain, owner, extra, parse, agent
   const raw = await new Response(message.raw).arrayBuffer();
   const parsed = await parse(raw);
   const headers = parsed.headers || [];
+  if (senderVerdict({ headers, envelope: from, from: parsed.from && parsed.from.address }) === "failed") return { stored: false, reason: "unproven-sender" };
   const auto = headers.some((h) => /^(auto-submitted|x-auto-response-suppress|precedence)$/i.test(h.key) && !/^no$/i.test(String(h.value).trim()));
   if (auto) return { stored: false, reason: "auto-reply" };
   const body = String(parsed.text || parsed.html || "").slice(0, LIMITS.maxBody);
