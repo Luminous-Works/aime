@@ -41,7 +41,7 @@ AIME itself. From the repo root:
 
 ```powershell
 npx wrangler pages project create aime-site --production-branch feat/dashboard-polish
-npx wrangler pages deploy site --project-name aime-site
+(cd site && npx wrangler pages deploy . --project-name aime-site)
 ```
 
 In the Pages project, bind the same D1 database the Worker uses as `DB`

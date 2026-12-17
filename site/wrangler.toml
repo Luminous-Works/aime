@@ -1,6 +1,9 @@
 # The website, deployed as a Cloudflare Pages project from this folder:
 #
-#   npx wrangler pages deploy site --project-name aime-site
+#   cd site; npx wrangler pages deploy . --project-name aime-site
+#
+# Always from inside this folder: run from above it, the pages go up without
+# functions/, so signup and checkout are gone from the live site.
 #
 # Pages has no wrangler.jsonc of its own, and without this file wrangler walks
 # up and finds the AIME Worker's config, deploying that instead.
