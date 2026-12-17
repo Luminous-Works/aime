@@ -63,7 +63,7 @@ export function registerGmailTools(server, getToken) {
 
   // Clearing out. AIME offers these three to nobody but the mailbox's owner.
   const clearing = [
-    ["scanSenders", "Who fills the inbox", "One stretch of the inbox, newest first, gathered by sender, with each sender's way to unsubscribe. Pass next back as cursor for the stretch after it.", { cursor: z.string().optional(), limit: z.number().int().min(1).max(500).optional() }, scanSenders, { readOnlyHint: true }],
+    ["scanSenders", "Who fills the inbox", "With cursor (or nothing): the ids of the messages in the inbox, 500 at a time. With ids (up to 25 of them): who sent those, everything else in the inbox from the same senders, and each one's way to unsubscribe.", { cursor: z.string().optional(), ids: z.array(z.string()).max(25).optional() }, scanSenders, { readOnlyHint: true }],
     ["trashMessages", "Move to Trash", "Move up to 1000 messages to Gmail's Trash, where they stay 30 days.", { ids: z.array(z.string()).max(1000) }, trashMessages, { destructiveHint: true }],
     ["restoreMessages", "Put back from Trash", "Undo trashMessages: pass back the undo it returned.", { undo: z.object({ ids: z.array(z.string()).max(1000) }) }, restoreMessages, {}],
   ];

@@ -17,7 +17,7 @@ AIME --MCP--> /mcp --tools--> Gmail REST API (as the signed-in account)
 | `listMessages` | recent messages in one account (`account`, optional `query`, `limit` 1-50) |
 | `readMessage` | headers and plain-text body of one message (`account`, `id`) |
 | `sendMessage` | send plain text from one account (`account`, `to`, `subject`, `body`, optional `threadId`) |
-| `scanSenders` | a stretch of the inbox gathered by sender, with each one's way to unsubscribe |
+| `scanSenders` | the inbox by sender, with each one's way to unsubscribe |
 | `trashMessages` / `restoreMessages` | up to 1000 messages to Gmail's Trash (30 days), and back |
 | `listAccounts` | the connected Gmail addresses |
 

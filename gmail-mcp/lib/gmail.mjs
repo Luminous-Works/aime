@@ -65,10 +65,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Many small reads in one request (Google's batch endpoint). Google turns some of
 // a batch away when it comes too fast; those are asked for again, more slowly.
-async function headersOf(token, ids, pause = wait) {
+async function headersOf(token, ids, pause = wait, most = 5) {
   const got = new Map();
   let left = ids;
-  for (let tries = 0; left.length && tries < 5; tries++) {
+  for (let tries = 0; left.length && tries < most; tries++) {
     if (tries) await pause(600 * 2 ** tries);
     const groups = [];
     for (let i = 0; i < left.length; i += 50) groups.push(left.slice(i, i + 50));
@@ -95,21 +95,46 @@ const person = (from) => {
   return m ? { name: m[1].trim(), addr: m[2].trim() } : { name: "", addr: String(from || "").trim() };
 };
 
-/** One stretch of the inbox, newest first, gathered by who wrote it. */
-export async function scanSenders(token, { cursor = "", limit = 250 } = {}, pause) {
-  const q = new URLSearchParams({ labelIds: "INBOX", maxResults: String(Math.min(Math.max(Number(limit) || 250, 1), 500)) });
-  if (cursor) q.set("pageToken", String(cursor));
-  const [page, box] = await Promise.all([call(token, "/messages?" + q), cursor ? null : call(token, "/labels/INBOX")]);
-  if (!page.ok) return page;
-  const ids = (page.data.messages || []).map((m) => m.id);
-  const { got, missed } = await headersOf(token, ids, pause);
-  if (ids.length && !got.size) return { ok: false, error: "Google is asking AIME to slow down. Wait a minute and try again." };
-  const rows = ids.filter((id) => got.has(id)).map((id) => {
-    const m = got.get(id), h = {};
+// Google allows 6,000 units a minute for one person: reading who sent a message
+// costs 20, but listing 500 messages costs 5. So nobody reads the whole inbox.
+// With { cursor } this hands over the inbox's ids, 500 at a time (cheap). With
+// { ids }, a few picked from those, it says who sent each, and then lists
+// everything in the inbox from those same senders. The caller strikes those off
+// and picks again, so a sender of a thousand letters costs the same as one of two.
+export async function scanSenders(token, { cursor = "", ids = null } = {}, pause) {
+  if (!Array.isArray(ids)) {
+    const q = new URLSearchParams({ labelIds: "INBOX", maxResults: "500" });
+    if (cursor) q.set("pageToken", String(cursor));
+    const page = await call(token, "/messages?" + q);
+    return page.ok ? { ok: true, ids: (page.data.messages || []).map((m) => m.id), next: page.data.nextPageToken || null, cost: 5 } : page;
+  }
+  const ask = idList(ids).slice(0, 25);
+  const { got } = await headersOf(token, ask, pause, 2);
+  if (ask.length && !got.size) return { ok: false, busy: true, error: "Google is asking AIME to slow down." };
+  const rows = scanRows([...got.values()].map((m) => {
+    const h = {};
     for (const x of (m.payload && m.payload.headers) || []) h[String(x.name).toLowerCase()] = x.value;
-    return { id, ...person(h.from), subject: h.subject || "", at: Number(m.internalDate) ? new Date(Number(m.internalDate)).toISOString() : "", list: h["list-unsubscribe"] || "", post: h["list-unsubscribe-post"] || "" };
-  });
-  return { ok: true, total: box && box.ok ? box.data.messagesTotal : undefined, seen: ids.length, missed, next: page.data.nextPageToken || null, rows: scanRows(rows) };
+    return { id: m.id, ...person(h.from), subject: h.subject || "", at: Number(m.internalDate) ? new Date(Number(m.internalDate)).toISOString() : "", list: h["list-unsubscribe"] || "", post: h["list-unsubscribe-post"] || "" };
+  }));
+  let lists = 0;
+  const everything = async (r) => {
+    if (!/^[^\s@"(){}<>:]+@[^\s@"(){}<>:]+$/.test(r.addr)) return;
+    const all = new Set(r.ids);
+    for (let page = "", n = 0; n < 2; n++) {
+      const q = new URLSearchParams({ labelIds: "INBOX", maxResults: "500", q: "from:" + r.addr });
+      if (page) q.set("pageToken", page);
+      const l = await call(token, "/messages?" + q);
+      lists++;
+      if (!l.ok) break; // what was read still counts; the rest is picked again
+      for (const m of l.data.messages || []) all.add(m.id);
+      page = l.data.nextPageToken;
+      if (!page) break;
+    }
+    r.ids = [...all];
+    r.count = r.ids.length;
+  };
+  for (let i = 0; i < rows.length; i += 5) await Promise.all(rows.slice(i, i + 5).map(everything));
+  return { ok: true, rows, cost: ask.length * 20 + lists * 5 };
 }
 
 const idList = (ids) => [...new Set((Array.isArray(ids) ? ids : []).map(String).filter((i) => /^[0-9a-zA-Z_-]{1,64}$/.test(i)))].slice(0, 1000);
