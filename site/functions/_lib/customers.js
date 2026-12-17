@@ -42,12 +42,16 @@ const RESERVED = new Set((
   "contact hello mail mailer-daemon noreply no-reply bounce bounces tony luminous luminousworks lumina paypal stripe api www status team news legal privacy staff official"
 ).split(" "));
 
+// Kept for one person, by the email they sign up with.
+const KEPT_FOR = { tony: "owner@luminousworksllc.com" };
+
 export function cleanHandle(v) {
   return String(v || "").trim().toLowerCase();
 }
 /** "" when it can be used, else what is wrong with it. */
-export function handleProblem(h) {
+export function handleProblem(h, email = "") {
   if (!/^[a-z][a-z0-9-]{1,28}[a-z0-9]$/.test(h) || h.includes("--")) return "Pick an address of 3 to 30 letters, numbers or single dashes, starting with a letter.";
+  if (Object.hasOwn(KEPT_FOR, h) && KEPT_FOR[h] === email) return "";
   if (RESERVED.has(h)) return "That address is kept for us. Pick another.";
   return "";
 }

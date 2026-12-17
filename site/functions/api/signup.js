@@ -20,7 +20,7 @@ export async function onRequestPost({ request, env }) {
 
   if (!name) return json({ error: "Tell AIME your name: it introduces itself as your assistant." }, 400);
   if (email.length > 200 || !/^[^@\s,;<>"']+@[^@\s,;<>"']+\.[^@\s,;<>"']+$/.test(email)) return json({ error: "That does not look like an email address." }, 400);
-  const bad = handleProblem(handle);
+  const bad = handleProblem(handle, email);
   if (bad) return json({ error: bad, field: "handle" }, 400);
   if (password.length < 10) return json({ error: "Make the password at least 10 characters." }, 400);
   if (password.length > 200) return json({ error: "That password is too long." }, 400);

@@ -55,6 +55,8 @@ test("signup holds the address, and is not a payment", async () => {
     const r = await make(DB, { email: "b@example.com", ...over }); assert.equal(r.status, 400); assert.match(r.error, why);
   }
   assert.equal((await make(DB, { email: "b@example.com" })).status, 409); // ada is taken
+  assert.equal((await make(DB, { email: "b@example.com", handle: "tony" })).status, 400);
+  assert.equal((await make(DB, { email: "Owner@LuminousWorksLLC.com", handle: "tony" })).status, 201);
 });
 test("someone who left before paying can come back, with the same password only", async () => {
   const DB = d1(), a = await make(DB);
