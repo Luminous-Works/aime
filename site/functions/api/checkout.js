@@ -71,6 +71,7 @@ async function paypalCheckout(env, { plan, email, customer, origin }) {
       application_context: {
         brand_name: "AIME",
         user_action: "SUBSCRIBE_NOW",
+        shipping_preference: "NO_SHIPPING",
         return_url: origin + "/welcome.html?paid=1&via=paypal",
         cancel_url: origin + "/index.html#pricing",
       },
@@ -86,6 +87,12 @@ async function paypalCheckout(env, { plan, email, customer, origin }) {
 }
 
 // ---------- the route ----------
+
+// What the page needs to draw PayPal's buttons. A client id is public by design.
+export async function onRequestGet({ env }) {
+  const ready = Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET && env.PAYPAL_PLAN_PERSONAL);
+  return json({ paypal: ready ? env.PAYPAL_CLIENT_ID : "" });
+}
 
 export async function onRequestPost({ request, env }) {
   let body = {};

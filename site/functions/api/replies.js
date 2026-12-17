@@ -55,7 +55,7 @@ export async function onRequestGet({ request, env }) {
   const r = await call("/v2/checkout/orders", {
     intent: "CAPTURE",
     purchase_units: [{ custom_id: c.id + ":replies", description: PACK.replies.toLocaleString("en-US") + " more AIME replies", amount: { currency_code: "USD", value: PACK.usd } }],
-    application_context: { brand_name: "AIME", user_action: "PAY_NOW", shipping_preference: "NO_SHIPPING", return_url: url.origin + "/api/replies", cancel_url: url.origin + "/replies.html?cancelled=1" },
+    application_context: { brand_name: "AIME", user_action: "PAY_NOW", shipping_preference: "NO_SHIPPING", landing_page: "BILLING", return_url: url.origin + "/api/replies", cancel_url: url.origin + "/replies.html?cancelled=1" },
   }, crypto.randomUUID());
   const out = await r.json().catch(() => ({}));
   const approve = (out.links || []).find((l) => l.rel === "approve" || l.rel === "payer-action");
