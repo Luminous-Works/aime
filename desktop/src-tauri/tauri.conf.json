@@ -31,7 +31,7 @@
       "nsis"
     ],
     "category": "Productivity",
-    "shortDescription": "Your AIME mail assistant, in a native window.",
+    "shortDescription": "The assistant that lives in your inbox.",
     "longDescription": "AIME Desktop wraps your AIME server's dashboard in a native window with a tray icon and notifications for new mail.",
     "icon": [
       "icons/32x32.png",
