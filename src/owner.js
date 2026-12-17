@@ -5,6 +5,7 @@
 //   AIME_OWNER        ada@example.com   (else the first address in AIME_ALLOWED)
 //   AIME_COMPANY      "Analytical Engines"   (optional)
 //   AIME_DOMAIN       agents.example.com     (else agents.<the owner's domain>)
+//   AIME_ADDRESS      the address AIME answers at   (else aime@<the domain>)
 //   AIME_OWNER_HANDLE the owner's name in the chat room (else "owner")
 import { rawSettings } from "./settings.js";
 
@@ -28,7 +29,8 @@ export function ownerOf(env = {}, saved = {}) {
   // an address typed in Settings never moves it.
   const domain = String(e.AIME_DOMAIN || "").trim().toLowerCase() || (fixed ? "agents." + fixed.split("@")[1] : NO_DOMAIN);
   const handle = /^[a-z][a-z0-9_-]{0,23}$/.test(String(e.AIME_OWNER_HANDLE || "")) ? e.AIME_OWNER_HANDLE : "owner";
-  return { name, first: name.split(" ")[0] || "", company, email, domain, handle };
+  const mailbox = address(e.AIME_ADDRESS) || (domain === NO_DOMAIN ? "" : "aime@" + domain);
+  return { name, first: name.split(" ")[0] || "", company, email, domain, handle, mailbox };
 }
 
 /** The same, with the saved settings read from this install's database. */

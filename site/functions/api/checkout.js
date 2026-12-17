@@ -12,13 +12,10 @@
 // Answers: 200 { ok, url } · 400 (bad input) · 502 (the provider refused)
 //          503 (that provider is not set up yet)
 
+import { paypalToken } from "../_lib/paypal.js";
+
 const STRIPE_PLAN = { personal: "STRIPE_PRICE_PERSONAL", executive: "STRIPE_PRICE_EXECUTIVE" };
 const PAYPAL_PLAN = { personal: "PAYPAL_PLAN_PERSONAL", executive: "PAYPAL_PLAN_EXECUTIVE" };
-const PAYPAL_API = {
-  live: "https://api-m.paypal.com",
-  sandbox: "https://api-m.sandbox.paypal.com",
-};
-
 function json(o, s = 200) {
   return new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 }
@@ -58,23 +55,6 @@ async function stripeCheckout(env, { plan, email, customer, origin }) {
 
 // ---------- PayPal ----------
 
-// An access token from the client id and secret. Cached for the life of one
-// request only: a token lasts ~9 hours and this route is called once per buyer.
-async function paypalToken(env) {
-  const base = env.PAYPAL_ENV === "live" ? PAYPAL_API.live : PAYPAL_API.sandbox;
-  const auth = btoa(env.PAYPAL_CLIENT_ID + ":" + env.PAYPAL_CLIENT_SECRET);
-  const r = await fetch(base + "/v1/oauth2/token", {
-    method: "POST",
-    headers: { authorization: "Basic " + auth, "content-type": "application/x-www-form-urlencoded" },
-    body: "grant_type=client_credentials",
-  });
-  const out = await r.json().catch(() => ({}));
-  if (!r.ok || !out.access_token) {
-    return { error: out && out.error_description ? out.error_description : "PayPal answered " + r.status };
-  }
-  return { base, token: out.access_token };
-}
-
 async function paypalCheckout(env, { plan, email, customer, origin }) {
   const planId = env[PAYPAL_PLAN[plan]];
   if (!env.PAYPAL_CLIENT_ID || !env.PAYPAL_CLIENT_SECRET || !planId) return notReady();
@@ -112,7 +92,10 @@ export async function onRequestPost({ request, env }) {
   try { body = await request.json(); } catch (e) { return json({ error: "Expected JSON." }, 400); }
   const plan = String(body.plan || "");
   const provider = String(body.provider || "stripe");
-  if (!STRIPE_PLAN[plan]) return json({ error: "Pick a plan: personal or executive." }, 400);
+  if (plan === "executive") return json({ error: "Executive opens in January. Join the list and we will write to you." }, 400);
+  if (plan !== "personal") return json({ error: "Pick a plan." }, 400);
+  // Money with no account behind it is money we cannot deliver on.
+  if (!body.customer) return json({ error: "Make your account first, so your AIME has an owner." }, 400);
   if (provider !== "stripe" && provider !== "paypal") return json({ error: "Pick Stripe or PayPal." }, 400);
   const origin = new URL(request.url).origin;
   const details = {

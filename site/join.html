@@ -47,6 +47,11 @@
   #note.bad { color: var(--red); }
   .fine { font: 12px var(--mono); color: var(--muted); margin-top: 18px; text-align: center; }
   .fine a { color: var(--dim); }
+  .addr { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .addr input { flex: 1 1 130px; min-width: 110px; }
+  .addr span { font: 14px var(--mono); color: var(--dim); }
+  #handleHint { display: block; color: var(--dim); margin-top: 6px; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -62,18 +67,15 @@
       <h1>Make your <b>AIME</b> account</h1>
       <p class="sub">One account for your address, your plan and this website.</p>
       <form id="joinForm" novalidate>
-        <div class="field"><label for="name">Your name</label><input id="name" autocomplete="name" placeholder="Tony Cunningham"></div>
+        <div class="field"><label for="name">Your name</label><input id="name" autocomplete="name" placeholder="Ada Lovelace"></div>
         <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="you@yourdomain.com"></div>
-        <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="new-password" placeholder="at least 8 characters"></div>
-        <div class="field"><label>Plan</label>
-          <div class="plans">
-            <label><input type="radio" name="plan" value="personal" checked>Personal<small>$10 / month</small></label>
-            <label><input type="radio" name="plan" value="executive">Executive<small>$20 / month</small></label>
-            <label><input type="radio" name="plan" value="free">Self-host<small>free</small></label>
-          </div>
-        </div>
+        <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="new-password" placeholder="at least 10 characters"></div>
+        <div class="field"><label for="handle">Your AIME address</label>
+          <div class="addr"><input id="handle" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30" placeholder="ada" aria-describedby="handleHint"><span>@agents.luminousworksllc.com</span></div>
+          <small id="handleHint">People write to this address and AIME answers. 3 to 30 letters, numbers or dashes.</small></div>
+        <p class="sub" id="what">Personal: $10 a month, up to 1,000 replies a month. Cancel anytime.</p>
         <div class="pay">
-          <button class="btn" id="go" type="submit" data-provider="stripe">Create account and pay with card</button>
+          <button class="btn" id="go" type="submit" data-provider="stripe" hidden>Create account and pay with card</button>
           <button class="btn paypal" id="goPaypal" type="submit" data-provider="paypal"><span class="pp">P</span>Continue with PayPal</button>
         </div>
         <div id="note" role="status"></div>
@@ -84,29 +86,43 @@
 </main>
 
 <script>
-  // The plan picked here decides what checkout charges for; a pricing button
-  // arrives as join.html?plan=executive and preselects it.
+  // join.html?plan=executive is the waiting list: same form, nothing to pay.
   const $ = (id) => document.getElementById(id);
-  const wanted = new URLSearchParams(location.search).get('plan');
-  const preset = wanted && document.querySelector('input[name=plan][value="' + wanted + '"]');
-  if (preset) preset.checked = true;
+  const waiting = new URLSearchParams(location.search).get('plan') === 'executive';
+  if (waiting) {
+    document.querySelector('.kicker').textContent = 'Executive · coming in January';
+    document.querySelector('h1').innerHTML = 'Join the <b>Executive</b> list';
+    document.querySelector('.sheet .sub').textContent = 'For teams. $30 a month when it opens. Leave your address and we will write to you once, when it does.';
+    $('password').closest('.field').hidden = $('handle').closest('.field').hidden = $('what').hidden = $('goPaypal').hidden = true;
+    $('go').hidden = false; $('go').textContent = 'Join the list';
+  }
+  // Suggest an address from the name until they type their own.
+  let typed = false;
+  $('handle').addEventListener('input', () => { typed = true; });
+  $('name').addEventListener('input', () => { if (!typed) $('handle').value = $('name').value.trim().toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 30); });
   const note = (t, bad) => { const n = $('note'); n.textContent = t; n.className = bad ? 'bad' : ''; };
   $('joinForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const btn = e.submitter || $('go');
-    const provider = btn.dataset.provider || 'stripe';
+    const btn = e.submitter || $('goPaypal');
+    const provider = btn.dataset.provider || 'paypal';
     $('go').disabled = $('goPaypal').disabled = true;
-    const plan = (document.querySelector('input[name=plan]:checked') || {}).value || 'personal';
-    note('Making your account...');
+    const plan = 'personal';
+    note(waiting ? 'Adding you...' : 'Making your account...');
     try {
+      if (waiting) {
+        const w = await fetch('/api/waitlist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: $('name').value, email: $('email').value }) });
+        const got = await w.json().catch(() => ({}));
+        note(w.ok ? 'You are on the list. We will write when Executive opens.' : (got.error || 'That did not work. Try again.'), !w.ok);
+        if (!w.ok) $('go').disabled = false;
+        return;
+      }
       const r = await fetch('/api/signup', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: $('name').value, email: $('email').value, password: $('password').value, plan }),
+        body: JSON.stringify({ name: $('name').value, email: $('email').value, password: $('password').value, handle: $('handle').value, plan }),
       });
       const out = await r.json().catch(() => ({}));
-      if (!r.ok) { note(out.error || 'Could not make the account (' + r.status + ').', true); $('go').disabled = $('goPaypal').disabled = false; return; }
-      if (plan === 'free') { location.href = 'download.html'; return; }
+      if (!r.ok) { note(out.error || 'Could not make the account (' + r.status + ').', true); if (out.field) $(out.field).focus(); $('go').disabled = $('goPaypal').disabled = false; return; }
       note('Account made. Opening checkout...');
       const c = await fetch('/api/checkout', {
         method: 'POST',

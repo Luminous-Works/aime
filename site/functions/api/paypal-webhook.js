@@ -9,23 +9,8 @@
 // with PayPal's own verification API before it is believed: a webhook URL is
 // public, so a post here proves nothing by itself.
 
-import { json, setPlan } from "../_lib/plans.js";
-
-const PAYPAL_API = {
-  live: "https://api-m.paypal.com",
-  sandbox: "https://api-m.sandbox.paypal.com",
-};
-
-async function paypalToken(env, base) {
-  const auth = btoa(env.PAYPAL_CLIENT_ID + ":" + env.PAYPAL_CLIENT_SECRET);
-  const r = await fetch(base + "/v1/oauth2/token", {
-    method: "POST",
-    headers: { authorization: "Basic " + auth, "content-type": "application/x-www-form-urlencoded" },
-    body: "grant_type=client_credentials",
-  });
-  const out = await r.json().catch(() => ({}));
-  return r.ok && out.access_token ? out.access_token : "";
-}
+import { json, ensureCustomers, recordPayment, markPaid, markEnded, addPack } from "../_lib/customers.js";
+import { paypalToken } from "../_lib/paypal.js";
 
 export async function onRequestPost({ request, env }) {
   if (!env.DB) return json({ error: "not connected to a database" }, 503);
@@ -34,8 +19,7 @@ export async function onRequestPost({ request, env }) {
   let ev = {};
   try { ev = JSON.parse(raw); } catch (e) { return json({ error: "bad json" }, 400); }
 
-  const base = env.PAYPAL_ENV === "live" ? PAYPAL_API.live : PAYPAL_API.sandbox;
-  const token = await paypalToken(env, base);
+  const { base, token } = await paypalToken(env);
   if (!token) return json({ error: "could not reach paypal" }, 502);
 
   const check = await fetch(base + "/v1/notifications/verify-webhook-signature", {
@@ -56,14 +40,21 @@ export async function onRequestPost({ request, env }) {
 
   const type = String(ev.event_type || "");
   const res = ev.resource || {};
-  // custom_id is "<customer id>:<plan>", set when the subscription was made.
-  const [customer, plan] = String(res.custom_id || "").split(":");
+  // "<customer id>:<plan>", set when the subscription was made. PayPal calls it
+  // custom_id on a subscription and custom on a payment.
+  const [customer, plan] = String(res.custom_id || res.custom || "").split(":");
   const email = res.subscriber ? res.subscriber.email_address : "";
+  // A payment's own id is not the subscription's: that is billing_agreement_id.
+  const subscription = type.startsWith("BILLING.SUBSCRIPTION.") ? res.id : res.billing_agreement_id;
+  await ensureCustomers(env.DB);
+  await recordPayment(env.DB, { id: ev.id, type, customer, email, processorCustomer: subscription });
   let updated = 0;
   if (type === "BILLING.SUBSCRIPTION.ACTIVATED" || type === "PAYMENT.SALE.COMPLETED") {
-    updated = await setPlan(env.DB, { customer, email, processorCustomer: res.id || res.billing_agreement_id, plan: plan || "personal" });
+    updated = await markPaid(env.DB, { customer, email, processorCustomer: subscription, plan });
+  } else if (type === "PAYMENT.CAPTURE.COMPLETED" && plan === "replies") {
+    updated = await addPack(env.DB, { payment: res.id, customer, value: res.amount && res.amount.value, currency: res.amount && res.amount.currency_code });
   } else if (type === "BILLING.SUBSCRIPTION.CANCELLED" || type === "BILLING.SUBSCRIPTION.SUSPENDED" || type === "BILLING.SUBSCRIPTION.EXPIRED") {
-    updated = await setPlan(env.DB, { customer, email, plan: "free" });
+    updated = await markEnded(env.DB, { customer, email, processorCustomer: subscription });
   }
   return json({ received: true, type, updated });
 }

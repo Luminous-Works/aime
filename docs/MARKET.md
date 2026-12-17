@@ -60,12 +60,12 @@ of its own that answers, and a gate that strangers have to get past.
 ### What that tells us
 
 - **The floor is well above AIME's planned price.** The paid AI inboxes cluster at
-  $20-$45 a month, and the power tiers at $99-$120. AIME Personal at $10 and Executive
-  at $20 undercut every dedicated competitor; the $10 tier is cheaper than Workspace
-  Standard, the $20 Executive is cheaper than Cora's cheapest plan.
+  $20-$45 a month, and the power tiers at $99-$120. AIME Personal at $10
+  undercuts every dedicated competitor; it is cheaper than Workspace
+  Standard, the $10 Personal is half of Cora's cheapest plan.
 - **Price is not the moat.** Cora and Fyxer both start near $20, and Google bundles Gemini
   into Workspace. AIME's edge has to be what it does, not what it costs.
-- **Most competitors stop at drafting.** Fyxer and Cora explicitly do not send mail for
+- **Most competitors stop at drafting (Superhuman is the exception: its AI can send for you).** Fyxer and Cora explicitly do not send mail for
   you. AIME answers, sends, and gates - it acts. Shortwave is the closest on features and
   charges 3 to 6 times AIME's price.
 - **The gate is rare.** None of the products read here is built around "only approved
@@ -177,7 +177,7 @@ attributed to its own footnotes [1]-[11]; treat them as the PDF's claims until c
   broad business selling, then audit logs and retention settings before compliance
   buyers.
 - **Packaging**: Personal $10 (one address, one connected inbox, gate, memory,
-  bounded sending); Executive $20 per operator or workspace (agent mailboxes, scoped
+  bounded sending); Executive $30 for teams, from January (agent mailboxes, scoped
   keys, shared dashboard, approvals); self-hosted/business as a paid annual plan once
   audit tooling is mature. Avoid usage-based pricing at launch.
 - **90-day metrics**: activation (address + inbox + a real inbound message), gate

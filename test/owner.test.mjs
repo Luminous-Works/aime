@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { ownerOf, ownerMemoryAddress, NO_DOMAIN } from "../src/owner.js";
-import { buildMessages, cannedReply } from "../src/core.js";
+import { buildMessages, cannedReply, composeReply, composeReplyWithTools } from "../src/core.js";
 import { classifySender, joinReplyText } from "../src/members.js";
 import { mayDeliver, send } from "../src/mailbox.js";
 import { renderConsole } from "../src/console.js";
@@ -15,7 +15,7 @@ const ada = ownerOf({}, { owner_name: "Ada Lovelace", owner_email: "Ada@Example.
 test("our own install is still ours, from wrangler.jsonc alone", () => {
   const text = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8").replace(/^\s*\/\/.*$/gm, "");
   const o = ownerOf(JSON.parse(text).vars);
-  assert.deepEqual(o, { name: "Tony Cunningham", first: "Tony", company: "Luminous Works", email: "owner@luminousworksllc.com", domain: "agents.luminousworksllc.com", handle: "tony" });
+  assert.deepEqual(o, { name: "Tony Cunningham", first: "Tony", company: "Luminous Works", email: "owner@luminousworksllc.com", domain: "agents.luminousworksllc.com", handle: "tony", mailbox: "aime@agents.luminousworksllc.com" });
 });
 test("a customer's install belongs to nobody until they say who they are", () => {
   const cfg = customerConfig();
@@ -58,5 +58,12 @@ test("no file that ships names us outside a comment", () => {
     const code = readFileSync(new URL("../src/" + f, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "");
     const hit = code.match(/.*(tony|cunningham|luminous).*/i);
     assert.equal(hit && hit[0].trim().slice(0, 160), null, f);
+  }
+});
+test("the owner's name reaches the brain through both ways of answering", async () => {
+  for (const how of [composeReply, composeReplyWithTools]) {
+    let saw = "";
+    await how({ subject: "s", body: "b", thread: [], owner: ada, agents: ["claude"], tools: [{ server: "x", tool: "y" }], call: async () => "", brain: async (m) => { saw = m[0].content; return "ok"; } });
+    assert.match(saw, /Ada Lovelace's personal assistant/, how.name);
   }
 });

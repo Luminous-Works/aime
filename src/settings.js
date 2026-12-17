@@ -7,6 +7,9 @@
 // D1 database and are NEVER returned by the API (only "is one set"). For a
 // production deployment, wrangler secret put is still the safer place for a key.
 
+import { ownerOf } from "./owner.js";
+import { usage, refreshBought, moreUrl } from "./plan.js";
+
 const json = (o, s = 200) =>
   new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
@@ -150,7 +153,9 @@ export async function serveSettings(request, env, url) {
   const db = env.DB;
   if (p === "/api/settings" && request.method === "GET") {
     const [s, agents] = [await rawSettings(db), await roster(db, env)];
-    return json({ ...publicSettings(s, agents), providers: PROVIDERS });
+    const o = ownerOf(env, s);
+    await refreshBought(db, env);
+    return json({ ...publicSettings(s, agents), address: o.mailbox, usage: { ...(await usage(db, env)), more: moreUrl(env) }, providers: PROVIDERS });
   }
   if (p === "/api/settings" && request.method === "POST") {
     let b = {};

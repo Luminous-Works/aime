@@ -1,12 +1,12 @@
-// Create AIME's two PayPal subscription plans (Personal $10, Executive $20)
+// Create AIME's PayPal subscription plan (Personal, $10 a month)
 // through PayPal's REST API, so nobody has to click through the dashboard.
 //
 //   node scripts/paypal-plans.mjs          (sandbox by default)
 //   PAYPAL_ENV=live node scripts/paypal-plans.mjs
 //
 // Reads PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET from the environment, or from
-// .dev.vars in this folder. Prints the plan ids to put in PAYPAL_PLAN_PERSONAL
-// and PAYPAL_PLAN_EXECUTIVE. Nothing here is charged: a plan is a definition.
+// .dev.vars in this folder. Prints the plan id to put in PAYPAL_PLAN_PERSONAL.
+// Nothing here is charged: a plan is a definition.
 
 import { readFileSync } from "node:fs";
 
@@ -51,7 +51,7 @@ async function call(path, body) {
 const product = await call("/v1/catalogs/products", { name: "AIME", description: "The assistant that lives in your mail", type: "SERVICE" });
 console.log("product:", product.id);
 
-for (const [plan, price] of [["PERSONAL", "10.00"], ["EXECUTIVE", "20.00"]]) {
+for (const [plan, price] of [["PERSONAL", "10.00"]]) {
   const p = await call("/v1/billing/plans", {
     product_id: product.id,
     name: "AIME " + plan[0] + plan.slice(1).toLowerCase(),

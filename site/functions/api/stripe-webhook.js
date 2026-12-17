@@ -7,7 +7,7 @@
 // Set STRIPE_WEBHOOK_SECRET when you register the endpoint in Stripe; without
 // it every event is refused, because anyone could post here otherwise.
 
-import { json, setPlan } from "../_lib/plans.js";
+import { json, ensureCustomers, recordPayment, markPaid, markEnded } from "../_lib/customers.js";
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -36,12 +36,14 @@ export async function onRequestPost({ request, env }) {
   const meta = obj.metadata || {};
   const email = obj.customer_details ? obj.customer_details.email : obj.customer_email;
   const processorCustomer = typeof obj.customer === "string" ? obj.customer : "";
+  await ensureCustomers(env.DB);
+  await recordPayment(env.DB, { id: ev.id, type: ev.type, customer: meta.customer, email, processorCustomer });
   let updated = 0;
   if (ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") {
     // The plan is the one that was bought; a session without it was at least paid.
-    updated = await setPlan(env.DB, { customer: meta.customer, email, processorCustomer, plan: meta.plan || "personal" });
+    updated = await markPaid(env.DB, { customer: meta.customer, email, processorCustomer, plan: meta.plan });
   } else if (ev.type === "customer.subscription.deleted") {
-    updated = await setPlan(env.DB, { email, processorCustomer, plan: "free" });
+    updated = await markEnded(env.DB, { email, processorCustomer });
   }
   return json({ received: true, type: ev.type, updated });
 }

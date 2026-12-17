@@ -6,8 +6,8 @@ import {
   isAutoReplyEmail,
 } from "agents/email";
 import PostalMime from "postal-mime";
-import { guardEmail, remember, composeReply, composeReplyWithTools, cannedReply, canonicalAddress, withTimeout } from "./core.js";
-import { logMessage, logEvent, listAllow } from "./db.js";
+import { guardEmail, composeReply, composeReplyWithTools, cannedReply, canonicalAddress, withTimeout } from "./core.js";
+import { logMessage, logEvent, listAllow, personThread } from "./db.js";
 import { checkAuth, serveApi, renderDashboard } from "./dashboard.js";
 import { renderConsole } from "./console.js";
 import { serveChat } from "./chat.js";
@@ -26,6 +26,7 @@ import { renderManual } from "./manual.js";
 import { serveVoice } from "./voice.js";
 import { roster, rosterOf, modelConfig, serveSettings } from "./settings.js";
 import { getOwner, ownerOf } from "./owner.js";
+import { mayReply, ownerPasswordOk, fromAnotherSite } from "./plan.js";
 
 const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_BODY = 6000;
@@ -89,7 +90,7 @@ async function callBrain(env, messages, maxTokens = 512) {
 }
 
 export class EmailAgent extends Agent {
-  initialState = { thread: [], dropped: 0, lastAt: null };
+  initialState = { dropped: 0, lastAt: null };
 
   async onEmail(email, env, ctx) {
     const raw = await email.getRaw();
@@ -98,7 +99,7 @@ export class EmailAgent extends Agent {
     const me = await getOwner(this.env.DB, this.env);
     // Mail we sent ourselves via Email Sending carries a bounces@cf-bounce.<our domain> envelope;
     // for that one case, the real sender is the From header.
-    if (from.toLowerCase() === "bounces@cf-bounce." + me.domain && parsed.from && parsed.from.address) from = String(parsed.from.address);
+    if (from.toLowerCase() === "bounces@cf-bounce." + (me.mailbox.split("@")[1] || me.domain) && parsed.from && parsed.from.address) from = String(parsed.from.address);
     const subject = String(parsed.subject || "(no subject)");
     const body = (parsed.text || parsed.html || "").slice(0, MAX_BODY);
 
@@ -173,13 +174,12 @@ export class EmailAgent extends Agent {
     // One thread per correspondent.
     const threadId = canonicalAddress(from);
 
-    // Remember the inbound turn, bounded, and archive it for the dashboard.
-    const thread1 = remember(this.state.thread, {
-      role: "user",
-      text: body,
-      at: new Date().toISOString(),
-    });
-    this.setState({ ...this.state, thread: thread1, lastAt: new Date().toISOString() });
+    // The conversation so far with THIS person, from the archive. Never from the
+    // agent's own state: every letter reaches the same agent, so a thread kept
+    // there would put one person's words into another's reply.
+    let before = [];
+    try { before = await personThread(this.env.DB, threadId); } catch (e) { console.error(`[aime] thread read failed: ${e && e.message}`); }
+    this.setState({ dropped: this.state.dropped || 0, lastAt: new Date().toISOString() });
     try {
       await logMessage(this.env.DB, {
         thread: threadId,
@@ -207,6 +207,13 @@ export class EmailAgent extends Agent {
         console.log(`[aime] member <${from}> over daily cap; not replying`);
         return;
       }
+    }
+
+    // The month's replies are used up: the letter is kept and shown, not answered.
+    if (!(await mayReply(this.env.DB, this.env))) {
+      try { await logEvent(this.env.DB, { kind: "dropped", sender: from, reason: "monthly-limit" }); } catch (e) {}
+      console.log(`[aime] monthly reply limit reached; kept <${from}>'s letter without answering`);
+      return;
     }
 
     // What we already know about this person from earlier letters (long-term memory).
@@ -240,7 +247,7 @@ export class EmailAgent extends Agent {
         ? await composeReplyWithTools({
             subject,
             body,
-            thread: thread1,
+            thread: before,
             facts,
             person,
             owner: me,
@@ -252,7 +259,7 @@ export class EmailAgent extends Agent {
         : await composeReply({
             subject,
             body,
-            thread: thread1,
+            thread: before,
             facts,
             person,
             owner: me,
@@ -263,14 +270,6 @@ export class EmailAgent extends Agent {
       console.error(`[aime] brain error: ${e && e.message}`);
       result = { reply: cannedReply("brain"), subject: `re: ${subject}` };
     }
-
-    // Remember the outbound turn too, so the next message has context.
-    const thread2 = remember(thread1, {
-      role: "assistant",
-      text: result.reply,
-      at: new Date().toISOString(),
-    });
-    this.setState({ ...this.state, thread: thread2, lastAt: new Date().toISOString() });
 
     // replyToEmail is structurally bound to the original sender: we never compose
     // to a sender-instructed address, only back to the person who wrote to us.
@@ -307,7 +306,7 @@ export class EmailAgent extends Agent {
 // Who is calling? The dashboard password is the owner. Otherwise the user name is an agent's
 // name and the password is that agent's own key (scoped to that agent's mailbox).
 async function whoAmI(request, env, agents = AGENTS) {
-  if (checkAuth(request, env)) return { role: "owner" };
+  if (checkAuth(request, env) || (await ownerPasswordOk(request, env))) return { role: "owner" };
   // The AIME Desktop on this machine signs in by itself: it sends the token as
   // a bearer header (the window never has to ask for a password), and only a
   // request coming from this machine itself is accepted.
@@ -406,6 +405,7 @@ export default {
       });
     }
     if (url.pathname.startsWith("/api/")) {
+      if (fromAnotherSite(request)) return new Response("wrong site", { status: 403 });
       let agents = AGENTS;
       try { agents = await roster(env.DB, env); } catch (e) {}
       const who = await whoAmI(request, env, agents);

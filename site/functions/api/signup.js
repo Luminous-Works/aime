@@ -1,64 +1,51 @@
-// POST /api/signup  { name, email, password, plan }
+// POST /api/signup  { name, email, password, handle, plan }
 //
-// Makes the account a customer signs into, and remembers the plan they picked
-// so checkout can charge for it. Runs as a Cloudflare Pages Function next to
-// the site, on the same D1 database the AIME Worker uses.
+// Makes the account a customer signs into their AIME with, and holds the address
+// they picked. Nothing is set up until a payment arrives (the webhooks).
 //
-// Answers: 201 { ok, email, plan } · 400 (bad input) · 409 (email taken) · 503 (not set up yet)
-
-const PLANS = ["free", "personal", "executive"];
-
-function json(o, s = 200) {
-  return new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-}
-
-// The same address the mail side uses: lower case, trimmed.
-function cleanAddress(a) {
-  return String(a || "").trim().toLowerCase();
-}
-
-async function ensureCustomerTable(db) {
-  await db
-    .prepare(
-      "CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT, password_hash TEXT NOT NULL, salt TEXT NOT NULL, plan TEXT NOT NULL DEFAULT 'free', stripe_customer TEXT, created_at TEXT NOT NULL)"
-    )
-    .run();
-}
-
-// PBKDF2-SHA256 through WebCrypto: the Worker runtime has it, and it is the
-// right shape for a password (slow on purpose, salted per account).
-async function hashPassword(password, saltHex) {
-  const enc = new TextEncoder();
-  const salt = new Uint8Array(saltHex.match(/../g).map((h) => parseInt(h, 16)));
-  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" }, key, 256);
-  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
+// Answers: 201 { ok, customer, email, handle, plan } · 400 (bad input) · 409 (taken) · 503
+// An account that never paid may try again with the same password: 200, same answer.
+import { json, ensureCustomers, cleanHandle, handleProblem, hashPassword, ROUNDS } from "../_lib/customers.js";
 
 export async function onRequestPost({ request, env }) {
   if (!env.DB) return json({ error: "Signup is not connected to a database yet." }, 503);
   let body = {};
   try { body = await request.json(); } catch (e) { return json({ error: "Expected JSON." }, 400); }
 
-  const name = String(body.name || "").trim().slice(0, 120);
-  const email = cleanAddress(body.email);
+  const name = String(body.name || "").replace(/[\x00-\x1f<>]+/g, " ").trim().slice(0, 80);
+  const email = String(body.email || "").trim().toLowerCase();
   const password = String(body.password || "");
-  const plan = PLANS.includes(body.plan) ? body.plan : "free";
+  const handle = cleanHandle(body.handle);
+  if (body.plan && body.plan !== "personal") return json({ error: "Personal is the plan on sale today." }, 400);
 
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "That does not look like an email address." }, 400);
-  if (password.length < 8) return json({ error: "Make the password at least 8 characters." }, 400);
+  if (!name) return json({ error: "Tell AIME your name: it introduces itself as your assistant." }, 400);
+  if (email.length > 200 || !/^[^@\s,;<>"']+@[^@\s,;<>"']+\.[^@\s,;<>"']+$/.test(email)) return json({ error: "That does not look like an email address." }, 400);
+  const bad = handleProblem(handle);
+  if (bad) return json({ error: bad, field: "handle" }, 400);
+  if (password.length < 10) return json({ error: "Make the password at least 10 characters." }, 400);
+  if (password.length > 200) return json({ error: "That password is too long." }, 400);
 
-  await ensureCustomerTable(env.DB);
-  const existing = await env.DB.prepare("SELECT id FROM customers WHERE email = ?").bind(email).first();
-  if (existing) return json({ error: "An account with that email already exists. Sign in instead." }, 409);
+  await ensureCustomers(env.DB);
+  const mine = await env.DB.prepare("SELECT * FROM customers WHERE email = ?").bind(email).first();
+  if (mine) {
+    const taken = () => json({ error: "That email already has an account. Use the same password to finish paying, or write to us." }, 409);
+    if (mine.paid_plan && !mine.ended_at) return taken();
+    if ((await hashPassword(password, mine.salt, mine.rounds || ROUNDS)) !== mine.password_hash) return taken();
+  }
+  const other = await env.DB.prepare("SELECT email FROM customers WHERE handle = ?").bind(handle).first();
+  if (other && other.email !== email) return json({ error: "Somebody already has that address. Pick another.", field: "handle" }, 409);
+  if (mine) {
+    // Once an AIME is set up its address stays.
+    const keep = mine.ready_at ? mine.handle : handle;
+    await env.DB.prepare("UPDATE customers SET name = ?, handle = ? WHERE id = ?").bind(name, keep, mine.id).run();
+    return json({ ok: true, customer: mine.id, email, handle: keep, plan: "personal" });
+  }
 
   const salt = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  const hash = await hashPassword(password, salt);
   const id = crypto.randomUUID();
   await env.DB
-    .prepare("INSERT INTO customers (id, email, name, password_hash, salt, plan, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, email, name, hash, salt, plan, new Date().toISOString())
+    .prepare("INSERT INTO customers (id, email, name, password_hash, salt, rounds, plan, handle, created_at) VALUES (?, ?, ?, ?, ?, ?, 'personal', ?, ?)")
+    .bind(id, email, name, await hashPassword(password, salt), salt, ROUNDS, handle, new Date().toISOString())
     .run();
-
-  return json({ ok: true, customer: id, email, plan }, 201);
+  return json({ ok: true, customer: id, email, handle, plan: "personal" }, 201);
 }

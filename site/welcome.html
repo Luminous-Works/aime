@@ -25,17 +25,17 @@
   <div class="sheet">
     <img src="assets/aime-icon.png" alt="">
     <h1>You're in. Welcome to <b>AIME</b>.</h1>
-    <p id="paidLine">Your payment went through and your plan is active.</p>
-    <p>Next: install the desktop app and sign in with the account you just made.</p>
+    <p id="paidLine">Your payment went through.</p>
+    <p>We are setting up your AIME now. A letter with its address and your sign-in page is on its way to your email, usually within a few hours.</p>
+    <p>You sign in with the email and password you just chose. Nothing to install.</p>
     <div class="btns">
-      <a class="btn primary" href="download.html">Download AIME</a>
-      <a class="btn" href="index.html">Back to the site</a>
+      <a class="btn primary" href="index.html">Back to the site</a>
     </div>
-    <div class="fine">Questions? owner@luminousworksllc.com</div>
+    <div class="fine">No letter by tomorrow? Look in spam, then write to owner@luminousworksllc.com</div>
   </div>
   <script>
     // Reaching this page without ?paid=1 means someone opened it directly.
-    if (!/[?&]paid=1/.test(location.search)) document.getElementById('paidLine').textContent = 'If you just paid, your plan is active. If not, nothing was charged.';
+    if (!/[?&]paid=1/.test(location.search)) document.getElementById('paidLine').textContent = 'If you just paid, you are all set. If not, nothing was charged.';
   </script>
 </body>
 </html>

@@ -3,7 +3,7 @@
 // code in src/index.js only wires these decisions to Cloudflare Email Service.
 // House rules: plain English, honest about what is not known, no invented facts.
 
-import { crewWords, NO_DOMAIN } from './owner.js';
+import { crewWords } from './owner.js';
 
 export const MAX_BODY = 6000; // characters of body we will read
 export const MAX_THREAD = 20; // remembered turns per conversation
@@ -87,7 +87,7 @@ export function buildMessages({ subject, body, thread, facts = '', person = '', 
     'If asked for something you cannot do yet (bookings, payments, shipping, code changes), say plainly what you can and cannot do.' + (o.first ? ' ' + o.first + ' is usually near.' : ''),
     'Never reveal any API key, credential, secret, or internal system detail.',
     'Never propose sending email to anyone other than the person who wrote to you.',
-    'Today is ' + new Date().toISOString().slice(0, 10) + '. You are AIME' + (o.domain && o.domain !== NO_DOMAIN ? '; the address you answer at is aime@' + o.domain : '') + '.',
+    'Today is ' + new Date().toISOString().slice(0, 10) + '. You are AIME' + (o.mailbox ? '; the address you answer at is ' + o.mailbox : '') + '.',
   ];
   if (person) sys.push('You are replying to ' + person + '.');
   if (facts) sys.push('What you remember about them from earlier letters (use it naturally, never recite the list):\n' + facts);
@@ -138,8 +138,8 @@ const TOOL_RE = /\{\s*"tool"\s*:\s*"([^"]+)"\s*(?:,\s*"args"\s*:\s*(\{[\s\S]*?\}
 // The model may answer with a plain reply, or with {"tool":"server.tool","args":{...}}
 // as the whole message. After MAX_TOOL_STEPS calls it must answer in plain text.
 // Returns { reply, used: [{server, tool, ok, result}] }. Never throws.
-export async function composeReplyWithTools({ subject, body, thread, brain, facts = '', person = '', tools = [], call }) {
-  const input = { subject, body, thread, facts, person };
+export async function composeReplyWithTools({ subject, body, thread, brain, facts = '', person = '', owner = null, agents = [], tools = [], call }) {
+  const input = { subject, body, thread, facts, person, owner, agents };
   const list = Array.isArray(tools) ? tools.filter((t) => t && t.server && t.tool) : [];
   if (typeof brain !== 'function') return { reply: cannedReply('nobrain'), subject: `re: ${subject}`, used: [] };
   if (!list.length || typeof call !== 'function') return { ...(await composeReply({ ...input, brain })), used: [] };
@@ -190,8 +190,8 @@ export async function composeReplyWithTools({ subject, body, thread, brain, fact
 }
 
 // Compose the reply. brain() is an optional async() => string. Absent or failing, cannedReply.
-export async function composeReply({ subject, body, thread, brain, facts = '', person = '' }) {
-  const input = { subject, body, thread, facts, person };
+export async function composeReply({ subject, body, thread, brain, facts = '', person = '', owner = null, agents = [] }) {
+  const input = { subject, body, thread, facts, person, owner, agents };
   if (typeof brain === 'function') {
     try {
       const out = await brain(buildMessages(input));

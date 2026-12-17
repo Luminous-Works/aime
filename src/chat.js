@@ -3,6 +3,7 @@
 // Nobody is made to speak: AIME answers only Tony or an @aime mention; the other agents decide for themselves.
 import { AGENTS } from "./mailbox.js";
 import { listFacts, renderFacts } from "./memory.js";
+import { mayReply } from "./plan.js";
 import { getOwner, ownerOf, ownerMemoryAddress, crewWords } from "./owner.js";
 import { modelConfig } from "./settings.js";
 
@@ -76,6 +77,12 @@ async function aimeReply(env, ctx, owner, agents) {
   const db = env.DB;
   const last = await db.prepare("SELECT created_at FROM chat WHERE room = ? AND author = 'aime' ORDER BY id DESC LIMIT 1").bind(ROOM).first();
   if (last && Date.now() - Date.parse(last.created_at) < AIME_COOLDOWN_MS) return;
+  if (!(await mayReply(db, env))) {
+    const said = "I've used all of this month's replies, so I'm resting until the 1st. Your letters are still kept and shown. To wake me sooner, get more replies in Settings > You.";
+    const prev = await db.prepare("SELECT body FROM chat WHERE room = ? AND author = 'aime' ORDER BY id DESC LIMIT 1").bind(ROOM).first();
+    if (!prev || prev.body !== said) await putChat(db, "aime", said);
+    return;
+  }
   const lines = await recent(db, 14);
   const transcript = lines.map((m) => (m.kind === "sys" ? "* " + m.body : m.author + ": " + m.body)).join("\n");
   // What AIME already knows about Tony from earlier letters (long-term memory in D1).

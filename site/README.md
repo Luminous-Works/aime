@@ -1,6 +1,6 @@
 # The AIME website
 
-The public site: what AIME is, the pricing, the account signup, the $10 / $20
+The public site: what AIME is, the pricing, the account signup, the $10
 checkout, and the download. Plain HTML, one small function per API route: no
 build step.
 
@@ -62,13 +62,11 @@ Locally the same names go in a `.dev.vars` file at the repo root (git ignores it
 |---|---|---|
 | `STRIPE_SECRET_KEY` | yes | Stripe -> Developers -> API keys (use the test key `sk_test_...` first) |
 | `STRIPE_PRICE_PERSONAL` | no | Stripe -> Products -> a $10/month recurring price |
-| `STRIPE_PRICE_EXECUTIVE` | no | Stripe -> Products -> a $10/month recurring price |
 | `STRIPE_WEBHOOK_SECRET` | yes | Stripe -> Developers -> Webhooks -> the endpoint's signing secret |
 | `PAYPAL_CLIENT_ID` | no | PayPal developer -> Apps & Credentials -> your app |
 | `PAYPAL_CLIENT_SECRET` | yes | the same app (the Secret beside the client id) |
 | `PAYPAL_ENV` | no | `sandbox` while testing, `live` when real |
 | `PAYPAL_PLAN_PERSONAL` | no | PayPal -> a $10/month subscription plan's id (`P-...`) |
-| `PAYPAL_PLAN_EXECUTIVE` | no | the $20/month plan's id |
 | `PAYPAL_WEBHOOK_ID` | yes | PayPal -> the webhook you add for the site |
 
 ### Webhooks
@@ -77,7 +75,13 @@ Locally the same names go in a `.dev.vars` file at the repo root (git ignores it
   `checkout.session.completed`, `checkout.session.async_payment_succeeded` and
   `customer.subscription.deleted`.
 - PayPal: add `https://<your site>/api/paypal-webhook` for the
-  `BILLING.SUBSCRIPTION.*` and `PAYMENT.SALE.COMPLETED` events.
+  `BILLING.SUBSCRIPTION.*`, `PAYMENT.SALE.COMPLETED` and `PAYMENT.CAPTURE.COMPLETED`
+  (a pack of extra replies) events.
+
+### After a payment
+
+`node scripts/new-customer.mjs` (from the project folder) sets up the AIME each paying
+customer bought and writes to them. `--list` shows who is waiting, `--watch` keeps looking.
 
 ### The download
 
