@@ -17,12 +17,15 @@ const P = "html[data-paper]";
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16)).join(",");
 /** How much of the drawing a card lets through, and the loose paper behind words. */
 export const CARD = 0.94, PAGE = 0.12;
+/** Glass: how much of a card is its own sheet. The rest lets the drawing and its blur through; kept high enough that every ink still reads (test/papers.test.mjs). */
+export const GLASS = 0.84;
 // A linen weave, faint, so the paper is paper and not a flat colour.
 const weave = (line) => `repeating-linear-gradient(0deg,rgba(${line},.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(90deg,rgba(${line},.03) 0 1px,transparent 1px 5px)`;
 
 const vars = ([id, t]) => {
   const me = `html[data-paper=${id}]`;
-  return `${me}{color-scheme:${t.dark ? "dark" : "light"}!important;--bg:${t.paper};--bg1:${t.sheet};--bg2:rgba(${t.line},.07);--line:rgba(${t.line},.2);--line2:rgba(${t.line},.42);--green:${t.accent};--greend:rgba(${t.line},.13);--gold:${t.gold};--goldd:rgba(${t.line},.1);--violet:${t.blue};--red:${t.red};--blue:${t.blue};--text:${t.text};--dim:${t.dim};--muted:${t.muted};--glow:transparent;--hl:rgba(${t.line},.14);--hlb:${t.text};--field:${t.field};--track:rgba(${t.line},.45);--trackb:transparent;--btn:${t.btn};--ink:${t.ink};--card:rgba(${rgb(t.sheet)},${CARD});--loose:rgba(${rgb(t.paper)},${PAGE});--pap:${t.paper};--mono:${FACE};--body:${FACE};--head:${SERIF}}
+  return `${me}[data-material=glass]{--card:rgba(${rgb(t.sheet)},${GLASS})}
+${me}{color-scheme:${t.dark ? "dark" : "light"}!important;--bg:${t.paper};--bg1:${t.sheet};--bg2:rgba(${t.line},.07);--line:rgba(${t.line},.2);--line2:rgba(${t.line},.42);--green:${t.accent};--greend:rgba(${t.line},.13);--gold:${t.gold};--goldd:rgba(${t.line},.1);--violet:${t.blue};--red:${t.red};--blue:${t.blue};--text:${t.text};--dim:${t.dim};--muted:${t.muted};--glow:transparent;--hl:rgba(${t.line},.14);--hlb:${t.text};--field:${t.field};--track:rgba(${t.line},.45);--trackb:transparent;--btn:${t.btn};--ink:${t.ink};--card:rgba(${rgb(t.sheet)},${CARD});--loose:rgba(${rgb(t.paper)},${PAGE});--pap:${t.paper};--mono:${FACE};--body:${FACE};--head:${SERIF}}
 ${me} .desktopbg{background:${id === "gale" ? `url(/art/gale.svg) center bottom/cover no-repeat,${t.paper}` : `url(/art/${id}.svg) right -10px bottom -10px/auto min(86vh,900px) no-repeat,url(/art/${id}-left.svg) left 0 bottom 0/auto min(52vh,520px) no-repeat,${weave(t.line)},${t.paper}`}}
 ${me} header:after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:${t.band}}
 .sw-${id}{background:${id === "gale" ? `url(/art/gale.svg) center/cover` : `url(/art/${id}.svg) right bottom/auto 128% no-repeat,${t.paper}`};border:1px solid rgba(${t.line},.4)}.sw-${id}:before{display:none}`;
@@ -39,6 +42,8 @@ ${P} header,${P} nav{background:var(--card);border:1px solid var(--line);border-
 ${P} nav{overflow:auto}${P} main{background:var(--loose);border:1px solid var(--line);border-radius:14px;padding:22px 24px;box-shadow:none}
 ${P} .card,${P} .mail,${P} .read,${P} .tile,${P} .briefband,${P} .acctcard,${P} .crew,${P} .wire,${P} main>.card,${P} #remPop,${P} #alertToast,${P} .clact{background:var(--card)!important;border:1px solid var(--line);border-radius:12px;box-shadow:0 3px 14px rgba(40,20,0,.07);backdrop-filter:none;-webkit-backdrop-filter:none}
 ${P} #remPop,${P} #alertToast{background:var(--bg1)!important;box-shadow:0 20px 60px rgba(40,20,0,.28)}${P} #alertToast{border-left:5px solid var(--btn)}
+${P}[data-material=glass] :is(.card,.mail,.read,.tile,.briefband,.acctcard,.crew,.wire,main>.card,.clact),${P}[data-material=glass] :is(header,nav){backdrop-filter:blur(14px) saturate(1.25)!important;-webkit-backdrop-filter:blur(14px) saturate(1.25)!important}
+${P} #themeSeg button.off{opacity:.5;cursor:not-allowed}
 ${P} .tile:before{display:none}${P} .read{max-height:68vh}
 ${P} .logo{font:600 27px var(--head);letter-spacing:.01em;color:var(--text);text-shadow:none}${P} .logo i{color:var(--green)}
 ${P} .tag,${P} .live,${P} .clock{letter-spacing:.01em;text-transform:none;color:var(--dim)}
@@ -71,18 +76,44 @@ ${P} .buddy .bd{opacity:1;color:var(--dim)}${P} .buddy .bd:not(.on) *{opacity:1;
 ${P} .skin-native .wbtn,${P} .skin-native select,${P} .skin-native input{background:var(--field);color:var(--text);border-color:var(--line2);letter-spacing:0;text-transform:none}${P} .skin-native .wbtn{font:600 15px var(--body)}
 `;
 
-export const PAPERS_PICKER = '<label>Papers</label><div class="skingrid papers">' + Object.entries(PAPERS).map(([id, t]) => `<button data-skin="${id}"><span class="sw sw-${id}"></span>${t.name}</button>`).join("") + '</div><label>Classics</label>';
+export const PAPERS_PICKER = '<label>Themes</label><div class="skingrid papers">' + Object.entries(PAPERS).map(([id, t]) => `<button data-skin="${id}"><span class="sw sw-${id}"></span>${t.name}</button>`).join("") + '</div><label>Classics</label>';
 
 // Runs before the page's own applyTheme and applySurface do, and has the last word
 // on what they set: a paper brings its own light or dark.
 export const PAPERS_SCRIPT = String.raw`
-/* ---- paper themes (src/papers-view.js) ---- */
+/* ---- themes (src/papers-view.js) ---- */
 var PAPERS=${JSON.stringify(Object.fromEntries(Object.entries(PAPERS).map(([id, t]) => [id, t.dark ? "dark" : "light"])))},PAPER='';
+var PAPER_NAMES=${JSON.stringify(Object.fromEntries(Object.entries(PAPERS).map(([id, t]) => [id, t.name])))};
+function lookStored(){try{return localStorage.getItem('aimeSurface')||'glass'}catch(e){return 'glass'}}
 function paperKeep(){
   var r=document.documentElement;
-  if(!PAPER){r.removeAttribute('data-paper');return}
-  r.setAttribute('data-paper',PAPER);r.setAttribute('data-surface','paper');r.setAttribute('data-theme',PAPERS[PAPER]);r.style.colorScheme=PAPERS[PAPER];
+  if(!PAPER){r.removeAttribute('data-paper');r.removeAttribute('data-material');syncLook();return}
+  r.setAttribute('data-paper',PAPER);r.setAttribute('data-surface','paper');r.setAttribute('data-material',lookStored());r.setAttribute('data-theme',PAPERS[PAPER]);r.style.colorScheme=PAPERS[PAPER];
+  syncLook();
 }
-// Light, Dark, Glass and Opaque belong to the classics: choosing one puts the paper away.
-function paperOff(){if(PAPER) applySkin('native')}
+// Day, Night, Glass and Opaque are not themes: they never put the chosen theme away.
+// A theme has one mood for now, so the other mood button says so instead of quietly
+// swapping the theme for another.
+function syncLook(){
+  var r=document.documentElement,mood=r.getAttribute('data-theme')||'dark';
+  Array.prototype.forEach.call(document.querySelectorAll('#themeSeg button'),function(b){
+    var other=!!PAPER&&b.dataset.t!=='system'&&b.dataset.t!==PAPERS[PAPER];
+    b.classList.toggle('off',other);b.setAttribute('aria-disabled',other?'true':'false');
+    b.title=other?PAPER_NAMES[PAPER]+' has no '+(b.dataset.t==='dark'?'Night':'Day')+' yet':'';
+    if(PAPER&&b.dataset.t!=='system')b.classList.toggle('on',b.dataset.t===PAPERS[PAPER]);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#skinGrid button[data-look]'),function(b){
+    b.classList.toggle('on',!PAPER&&document.documentElement.classList.contains('skin-native')&&b.dataset.look===mood);
+  });
+  var now=document.getElementById('themeNow');
+  if(now&&PAPER)now.textContent=PAPER_NAMES[PAPER]+' · '+(PAPERS[PAPER]==='dark'?'Night':'Day');
+}
+function moodClick(t){
+  if(PAPER&&t!=='system'&&t!==PAPERS[PAPER]){
+    var n=document.getElementById('themeNow');
+    if(n)n.textContent=PAPER_NAMES[PAPER]+' has no '+(t==='dark'?'Night':'Day')+' yet';
+    setTimeout(syncLook,2600);return;
+  }
+  applyTheme(t);
+}
 `;
