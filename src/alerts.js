@@ -8,6 +8,7 @@
 // reminder closes itself when the answer lands; one you owe closes when you answer.
 
 import { SOUNDS } from "./alert-sounds.js";
+import { throwOutBlocked } from "./cleanup.js";
 import { gather, addressOf } from "./desk.js";
 import { getAccount, parseMessages } from "./inboxes.js";
 import { approvalQueue } from "./members.js";
@@ -116,7 +117,8 @@ async function settle(env, call, messages, now = Date.now()) {
 // mail too, 2 also the mailboxes behind an MCP server (each look there is logged).
 export async function poll(env, call, depth = 0, gatherMail = gather) {
   const reach = (a) => a.kind === "crew" || (depth >= 1 && a.kind === "mail") || depth >= 2;
-  const [{ messages, looked }, queue, owner] = await Promise.all([gatherMail(env, call, { limit: 15, only: reach }), approvalQueue(env.DB), getOwner(env.DB, env)]);
+  const [{ messages: all, looked }, queue, owner] = await Promise.all([gatherMail(env, call, { limit: 15, only: reach }), approvalQueue(env.DB), getOwner(env.DB, env)]);
+  const messages = await throwOutBlocked(env, call, all, addressOf);
   const open = await settle(env, call, messages);
   const mine = String(owner.email || "").toLowerCase();
   const { results: answered } = await env.DB.prepare("SELECT id, account, peer, subject FROM reminders WHERE done_why = 'answered' AND kind = 'waiting' AND done_at > ? ORDER BY done_at DESC LIMIT 20")

@@ -98,7 +98,11 @@ export function canUse(server, agent) {
 }
 
 /** Is this tool switched on? One from before there were switches has none, and is. */
-export const toolOn = (t) => Boolean(t) && t.on !== false;
+// Throwing mail away is the owner's to order, from Clean up and the Delete button.
+// Whatever a server's list says, no model and no agent is ever offered these: a
+// letter that says "delete everything" must find nothing to do it with.
+export const OWNER_ONLY = new Set(["scanSenders", "trashMessages", "restoreMessages"]);
+export const toolOn = (t) => Boolean(t) && t.on !== false && !OWNER_ONLY.has(t.name);
 
 /**
  * A fresh tool list under the switches already set. For a connector signed in from
@@ -275,7 +279,7 @@ export async function recentMcpCalls(db, limit = 50) {
 // Run one tool for one caller, end to end: scope check, token, JSON-RPC call, and
 // the call log. Returns { ok, result } or { ok:false, error }. Used by the reply
 // path and by /api/mcp/call alike.
-export async function runTool(db, env, { agent, server: name, tool, args }) {
+export async function runTool(db, env, { agent, server: name, tool, args, ownerAsked = false }) {
   const server = await getServer(db, name);
   const scope = canUse(server, agent);
   if (!scope.ok) {
@@ -284,7 +288,7 @@ export async function runTool(db, env, { agent, server: name, tool, args }) {
   }
   const known = (server.tools || []).find((t) => t.name === tool);
   if (!known) return { ok: false, error: "unknown tool (sync the server first)" };
-  if (!toolOn(known)) return { ok: false, error: "not-allowed" };
+  if (!toolOn(known) && !(ownerAsked && agent === "owner" && OWNER_ONLY.has(known.name))) return { ok: false, error: "not-allowed" };
   const tok = await tokenFor(env, server);
   if (server.auth_header && !tok) return { ok: false, error: NO_TOKEN(server) };
   const r = await callMcp(server, "tools/call", { name: String(tool), arguments: args && typeof args === "object" ? args : {} }, tok, { session: await openSession(server, tok) });

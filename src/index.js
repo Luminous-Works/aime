@@ -1,6 +1,7 @@
 // AIME — Cloudflare Email Service wrapper. The decisions live in src/core.js;
 // this file only wires them to Cloudflare (Email Service in, send_email out).
 import { serveAlerts } from "./alerts.js";
+import { serveCleanup } from "./cleanup.js";
 import { Agent, routeAgentEmail, routeAgentRequest } from "agents";
 import {
   createCatchAllEmailResolver,
@@ -460,7 +461,10 @@ export default {
       if (who.role !== "owner") return new Response("forbidden", { status: 403 });
       if (url.pathname.startsWith("/api/alerts") || url.pathname.startsWith("/api/reminders")) {
         await ensureDesk(env.DB);
-        return serveAlerts(request, env, url, (c) => mailCall(env, c, () => runTool(env.DB, env, { agent: "owner", server: c.server, tool: c.tool, args: c.args })));
+        return serveAlerts(request, env, url, (c) => mailCall(env, c, () => runTool(env.DB, env, { agent: "owner", ownerAsked: true, server: c.server, tool: c.tool, args: c.args })));
+      }
+      if (url.pathname.startsWith("/api/cleanup/")) {
+        return serveCleanup(request, env, url, (c) => mailCall(env, c, () => runTool(env.DB, env, { agent: "owner", ownerAsked: true, server: c.server, tool: c.tool, args: c.args })), (messages) => askModel(env, messages, { maxTokens: 700, timeoutMs: 45000 }), agents);
       }
       if (url.pathname.startsWith("/api/settings")) return serveSettings(request, env, url);
       if (url.pathname.startsWith("/api/keys")) return serveKeys(request, env, url, agents);
