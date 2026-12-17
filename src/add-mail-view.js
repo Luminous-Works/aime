@@ -123,7 +123,7 @@ function writeMail(rd,a,to,subject,replyTo){
   var f=document.createElement('form');f.className='writemail';
   f.innerHTML='<label>From</label><select class="wf">'+own.map(function(x){return '<option value="'+esc(x.name)+'"'+(a&&x.name===a.name?' selected':'')+'>'+esc(x.address)+'</option>'}).join('')+'</select>'
     +'<label>To</label><input class="wt" type="email" multiple maxlength="500" spellcheck="false"><label>Subject</label><input class="ws" maxlength="300">'
-    +'<label>Message</label><textarea class="wb" rows="9"></textarea><div class="act"><button class="btn" type="submit">Send</button><button class="btn ghost" type="button">Discard</button><span class="wsay" role="status"></span></div>';
+    +'<label>Message</label><textarea class="wb" rows="9"></textarea><label>If nobody answers</label><select class="wr">'+whenOptions("Do not remind me","Remind me ")+'</select><div class="act"><button class="btn" type="submit">Send</button><button class="btn ghost" type="button">Discard</button><span class="wsay" role="status"></span></div>';
   rd.appendChild(f);
   var q=function(s){return f.querySelector(s)},say=q('.wsay'),btn=q('[type=submit]');
   q('.wt').value=to||'';q('.ws').value=subject||'';
@@ -134,9 +134,9 @@ function writeMail(rd,a,to,subject,replyTo){
     if(!q('.wt').value.trim()){q('.wt').focus();return}
     if(!q('.wb').value.trim()){q('.wb').focus();return}
     btn.disabled=true;say.textContent='Sending...';
-    amPost('/api/inboxes/send',{name:q('.wf').value,to:q('.wt').value.trim(),subject:q('.ws').value,body:q('.wb').value,in_reply_to:replyTo||''}).then(function(r){
+    amPost('/api/inboxes/send',{name:q('.wf').value,to:q('.wt').value.trim(),subject:q('.ws').value,body:q('.wb').value,in_reply_to:replyTo||'',remind_at:q('.wr').value?dueAt(q('.wr').value):''}).then(function(r){
       if(!r||!r.ok){btn.disabled=false;say.textContent='Not sent. '+((r&&r.error)||'Try again.');return}
-      f.innerHTML='<div class="sent">Sent to '+esc(q('.wt').value.trim())+'.</div>';
+      f.innerHTML='<div class="sent">Sent to '+esc(q('.wt').value.trim())+'.'+(r.reminder&&r.reminder.ok?' If nobody answers, AIME reminds you '+esc(dueText(r.reminder.due_at))+'.':'')+'</div>';loadReminders();
     }).catch(function(){btn.disabled=false;say.textContent='Not sent. Is AIME still running?'});
   };
 }

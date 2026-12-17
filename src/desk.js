@@ -108,10 +108,13 @@ function peopleIndex(rows) {
 // console paints the fast half at once and the slow half when it lands.
 const isLocal = (a) => a.kind === "crew";
 
-async function gather(env, call, { limit = 20, accounts = null, fast = false } = {}) {
+/** The bare address in "Name <address>", lowercased. */
+export const addressOf = (s) => { const m = /<([^<>]+)>\s*$/.exec(String(s || "")); return (m ? m[1] : String(s || "")).trim().toLowerCase(); };
+
+export async function gather(env, call, { limit = 20, accounts = null, fast = false, only = null } = {}) {
   const agentList = await roster(env.DB, env);
   const all = await listAccounts(env.DB, agentList);
-  const chosen = (accounts ? all.filter((a) => accounts.includes(a.name)) : all).filter((a) => !fast || isLocal(a));
+  const chosen = (accounts ? all.filter((a) => accounts.includes(a.name)) : all).filter((a) => (!fast || isLocal(a)) && (!only || only(a)));
   const people = peopleIndex(((await env.DB.prepare("SELECT addr, name, org, pinned FROM address_book").all()).results) || []);
   const out = [];
   const errors = [];
@@ -125,12 +128,14 @@ async function gather(env, call, { limit = 20, accounts = null, fast = false } =
       return;
     }
     for (const m of r.messages) {
-      const from = String(m.from || m.peer || "").toLowerCase();
+      const from = addressOf(m.from || m.peer);
       const known = people.get(from);
       const { score, rank } = rankMessage(m, { known: !!known, pinned: !!(known && known.pinned) });
       out.push({
         ...m,
         account: a.name,
+        crew: isLocal(a),
+        incoming: from !== String(a.address || "").toLowerCase(),
         accountLabel: a.label || "",
         rank,
         score,
@@ -139,7 +144,7 @@ async function gather(env, call, { limit = 20, accounts = null, fast = false } =
     }
   });
   out.sort((x, y) => y.score - x.score);
-  return { messages: out, errors };
+  return { messages: out, errors, looked: chosen.filter((a, i) => perAccount[i].ok).map((a) => a.name) };
 }
 
 // ---------- the daily brief ----------

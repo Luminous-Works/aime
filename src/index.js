@@ -1,5 +1,6 @@
 // AIME — Cloudflare Email Service wrapper. The decisions live in src/core.js;
 // this file only wires them to Cloudflare (Email Service in, send_email out).
+import { serveAlerts } from "./alerts.js";
 import { Agent, routeAgentEmail, routeAgentRequest } from "agents";
 import {
   createCatchAllEmailResolver,
@@ -457,6 +458,10 @@ export default {
         return serveDesk(request, env, url, who, agents, (c) => mailCall(env, c, () => runTool(env.DB, env, { agent: me, server: c.server, tool: c.tool, args: c.args })));
       }
       if (who.role !== "owner") return new Response("forbidden", { status: 403 });
+      if (url.pathname.startsWith("/api/alerts") || url.pathname.startsWith("/api/reminders")) {
+        await ensureDesk(env.DB);
+        return serveAlerts(request, env, url, (c) => mailCall(env, c, () => runTool(env.DB, env, { agent: "owner", server: c.server, tool: c.tool, args: c.args })));
+      }
       if (url.pathname.startsWith("/api/settings")) return serveSettings(request, env, url);
       if (url.pathname.startsWith("/api/keys")) return serveKeys(request, env, url, agents);
       if (url.pathname.startsWith("/api/members") || url.pathname.startsWith("/api/memory") || url.pathname.startsWith("/api/connectors")) return servePeople(request, env, url);

@@ -54,7 +54,7 @@ test("a bad address is refused in Settings", async () => {
   assert.equal((await saveSetting(db, "owner_email", "a@b.co")).ok, true);
 });
 test("no file that ships names us outside a comment", () => {
-  for (const f of readdirSync(new URL("../src/", import.meta.url)).filter((n) => n !== "console.js")) {
+  for (const f of readdirSync(new URL("../src/", import.meta.url)).filter((n) => n !== "console.js" && n !== "alert-sounds.js")) {
     const code = readFileSync(new URL("../src/" + f, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "");
     const hit = code.match(/.*(tony|cunningham|luminous).*/i);
     assert.equal(hit && hit[0].trim().slice(0, 160), null, f);

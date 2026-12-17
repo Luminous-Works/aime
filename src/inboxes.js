@@ -7,6 +7,8 @@
 // here: Gmail's lives in the gateway's .env (EMAIL_ADDRESS / EMAIL_PASSWORD),
 // Proton's in a Proton Bridge or a Proton API key held by a Worker secret.
 
+import { letterSent } from "./alerts.js";
+
 const CREW_KINDS = "crew";
 
 export async function ensureInboxes(db, agents = []) {
@@ -114,6 +116,17 @@ export function senderName(s) {
   return name || m[2].trim();
 }
 
+// Some servers (Gmail's) hand over a preview still written as HTML: "Claude&#39;s".
+// The page shows text as text, so what comes out here is never treated as markup.
+const ENTITY = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+export function entities(s) {
+  return String(s).replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(amp|lt|gt|quot|apos|nbsp));/gi, (all, dec, hex, name) => {
+    if (name) return ENTITY[name.toLowerCase()];
+    const n = dec ? Number(dec) : parseInt(hex, 16);
+    return n > 31 && n <= 0x10ffff ? String.fromCodePoint(n) : all;
+  });
+}
+
 // Turn one MCP tool result into a list of messages. Gmail's listMessages
 // returns text blocks that are JSON per message, so parse every JSON block and
 // fall back to the raw text when nothing parses.
@@ -138,7 +151,8 @@ export function parseMessages(result) {
   return out.map((m) => {
     if (!m || typeof m !== "object") return m;
     const clean = { ...m };
-    if (clean.subject) clean.subject = decodeWords(clean.subject);
+    if (clean.subject) clean.subject = entities(decodeWords(clean.subject));
+    for (const k of ["preview", "snippet"]) if (clean[k]) clean[k] = entities(clean[k]);
     for (const k of ["from", "sender"]) if (clean[k]) clean[k] = decodeWords(clean[k]);
     if (clean.from) clean.sender = senderName(clean.from);
     if (clean.date && !clean.at) clean.at = clean.date;
@@ -234,7 +248,10 @@ export async function serveInboxes(request, env, url, who, agents = [], call) {
     const account = await getAccount(env.DB, body.name || "", agents);
     if (!account) return json({ error: "unknown inbox" }, 404);
     if (!owner && account.name !== who.name) return json({ error: "not yours" }, 403);
-    return json(await sendFromAccount(env.DB, account, call, body));
+    const r = await sendFromAccount(env.DB, account, call, body);
+    // Sent is sent: trouble with the reminder must not read as "not sent".
+    if (owner && r && r.ok) r.reminder = await letterSent(env.DB, { account: account.name, to: body.to, subject: body.subject, remind_at: body.remind_at }).catch(() => null);
+    return json(r);
   }
   return json({ error: "not found" }, 404);
 }
