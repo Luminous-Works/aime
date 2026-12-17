@@ -126,7 +126,7 @@ function fakeServer() {
 test("the tools register and answer with the token source's data", async () => {
   const server = fakeServer();
   registerGmailTools(server, async (email) => (email ? { ok: true, access_token: "tok" } : { accounts: ["a@gmail.com", "b@gmail.com"] }));
-  assert.deepEqual(Object.keys(server.tools).sort(), ["listAccounts", "listMessages", "readMessage", "sendMessage"]);
+  assert.deepEqual(Object.keys(server.tools).sort(), ["listAccounts", "listMessages", "readMessage", "restoreMessages", "scanSenders", "sendMessage", "trashMessages"]);
 
   const f = mockFetch([["/messages?", () => json({ messages: [] })]]);
   try {
