@@ -3,6 +3,7 @@
 // and the owner. Pure decisions live here (testable in plain Node); D1 + sending
 // are injected so nothing here touches Cloudflare directly.
 import { canonicalAddress } from "./core.js";
+import { getOwner } from "./owner.js";
 
 // The crew on this server. Customers bring their own agents (Hermes, OpenClaw,
 // their own assistant...), so this is a default only: the roster saved in
@@ -124,6 +125,7 @@ export async function send({ env, from, to, subject, body, domain, owner, fromNa
   if (v.internal) {
     await putMail(env.DB, { mailbox: localPart(to), direction: "in", peer: from, subject: subj, body });
   } else {
+    if (!env.EMAIL) return { ok: false, reason: "no-outgoing-mail" };
     await env.EMAIL.send({ to: canonicalAddress(to), from: { email: canonicalAddress(from), name: fromName || localPart(from) }, subject: subj, text: body });
   }
   await putMail(env.DB, { mailbox: localPart(from), direction: "out", peer: to, subject: subj, body });
@@ -216,8 +218,7 @@ export async function serveKeys(request, env, url, agents = AGENTS) {
   return json({ error: "not found" }, 404);
 }
 export async function serveMail(request, env, url, who, agents = AGENTS) {
-  const domain = env.AIME_DOMAIN || "agents.luminousworksllc.com";
-  const owner = env.AIME_OWNER || "owner@luminousworksllc.com";
+  const { domain, email: owner } = await getOwner(env.DB, env);
   const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } });
   const deny = (a, box) => { const r = authorize(who, a, box); return r.ok ? null : json({ error: r.status === 401 ? "auth required" : "forbidden" }, r.status); };
   const p = url.pathname;

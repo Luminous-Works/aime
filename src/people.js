@@ -4,6 +4,7 @@ import { listMembers, setMemberStatus, getMember, MEMBER_STATUS, approvalQueue }
 import { logEvent } from "./db.js";
 import { listFacts, rememberFacts, forgetFact, forgetAll, pruneFacts, factTier, MAX_FACTS_PER_PERSON } from "./memory.js";
 import { vaultToFacts } from "./connectors.js";
+import { getOwner } from "./owner.js";
 
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", charset: "utf-8", "cache-control": "no-store" } });
 
@@ -59,7 +60,7 @@ export async function servePeople(request, env, url) {
     const files = Array.isArray(b.files) ? b.files : [];
     if (!files.length) return json({ error: "no files" }, 400);
     const addr = b.addr || "";
-    const facts = vaultToFacts(files);
+    const facts = vaultToFacts(files, (await getOwner(env.DB, env)).first || undefined);
     // A vault is much bigger than a mailbox's memory; keep enough for the whole brain,
     // since the prompt only ever shows the best 12 (memory.renderFacts).
     const cap = Math.max(MAX_FACTS_PER_PERSON, Number(b.cap) || 500);

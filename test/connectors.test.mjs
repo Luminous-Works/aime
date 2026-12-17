@@ -38,12 +38,12 @@ test("classifyNote: User is profile, Feedback is guidance, Projects/References a
 });
 
 test("noteToFacts: one note becomes labelled sentences, fragments get a subject", () => {
-  const facts = noteToFacts("Claude Memory/User/user_role.md", NOTE);
+  const facts = noteToFacts("Claude Memory/User/user_role.md", NOTE, "Ada");
   assert.ok(facts.length >= 2);
   assert.ok(facts.every((f) => f.startsWith("User role (profile): ")));
   assert.ok(facts.some((f) => f.includes("founder and sole inventor")));
-  // A fragment without a subject is attached to Tony, never left bare.
-  assert.ok(facts.some((f) => f.includes("Tony: Prefers short replies")));
+  // A fragment without a subject is attached to the owner, never left bare.
+  assert.ok(facts.some((f) => f.includes("Ada: Prefers short replies")));
   // Table rows and links-only lines are not facts.
   assert.ok(!facts.some((f) => f.includes("| a |")));
   assert.ok(!facts.every((f) => f.includes("http")));

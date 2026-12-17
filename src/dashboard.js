@@ -229,7 +229,7 @@ export function renderDashboard() {
       <div class="sbox">
         <b>Crew (agents on this server)</b>
         <p class="muted">Comma-separated mailbox names. Bring your own: <code>hermes, openclaw, shiela</code>.</p>
-        <input id="setAgents" placeholder="claude, pickle, ox, glm, gemini" autocomplete="off">
+        <input id="setAgents" placeholder="claude, chatgpt, gemini" autocomplete="off">
         <div class="srow"><button class="sec" id="saveAgents">Save crew</button><span class="snote" id="agentsNote"></span></div>
       </div>
       <div class="sbox">

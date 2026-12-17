@@ -24,7 +24,8 @@ import { mailCall, serveMailboxes } from "./mailhub.js";
 import { serveDesk, ensureDesk, sweepLabels } from "./desk.js";
 import { renderManual } from "./manual.js";
 import { serveVoice } from "./voice.js";
-import { roster, modelConfig, serveSettings } from "./settings.js";
+import { roster, rosterOf, modelConfig, serveSettings } from "./settings.js";
+import { getOwner, ownerOf } from "./owner.js";
 
 const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const MAX_BODY = 6000;
@@ -94,9 +95,10 @@ export class EmailAgent extends Agent {
     const raw = await email.getRaw();
     const parsed = await PostalMime.parse(raw);
     let from = String(email.from || "");
+    const me = await getOwner(this.env.DB, this.env);
     // Mail we sent ourselves via Email Sending carries a bounces@cf-bounce.<our domain> envelope;
     // for that one case, the real sender is the From header.
-    if (/^bounces@cf-bounce\.agents\.luminousworksllc\.com$/i.test(from) && parsed.from && parsed.from.address) from = String(parsed.from.address);
+    if (from.toLowerCase() === "bounces@cf-bounce." + me.domain && parsed.from && parsed.from.address) from = String(parsed.from.address);
     const subject = String(parsed.subject || "(no subject)");
     const body = (parsed.text || parsed.html || "").slice(0, MAX_BODY);
 
@@ -108,11 +110,12 @@ export class EmailAgent extends Agent {
 
     // Who is this? Tony, an agent, an approved member, a stranger asking to join,
     // someone Tony blocked, or a stranger. Only Tony, agents and members are served.
-    const domain = this.env.AIME_DOMAIN || "agents.luminousworksllc.com";
-    const owner = this.env.AIME_OWNER || "owner@luminousworksllc.com";
+    const domain = me.domain, owner = me.email;
+    let crew = AGENTS;
+    try { crew = await roster(this.env.DB, this.env); } catch (e) {}
     let member = null;
     try { member = await getMember(this.env.DB, from); } catch (e) { console.error(`[aime] member read failed: ${e && e.message}`); }
-    const who = classifySender({ from, owner, domain, agents: AGENTS, member });
+    const who = classifySender({ from, owner, domain, agents: crew, member });
 
     if (who.mode === "stranger" && !isServiceAddress(from)) {
       // A person we do not know: record the join request and send ONE acknowledgement.
@@ -124,7 +127,7 @@ export class EmailAgent extends Agent {
           await this.replyToEmail(email, {
             fromName: this.env.AIME_FROM_NAME || "AIME",
             subject: `re: ${subject}`,
-            body: joinReplyText(parsed.from?.name),
+            body: joinReplyText(parsed.from?.name, me),
             secret: this.env.EMAIL_SECRET,
           });
           await markJoinReplied(this.env.DB, from);
@@ -150,7 +153,8 @@ export class EmailAgent extends Agent {
       from,
       subject,
       body,
-      allowedCsv: this.env.AIME_ALLOWED || "",
+      // The owner may always write, whichever address they gave in Settings.
+      allowedCsv: [this.env.AIME_ALLOWED || "", who.mode === "owner" ? from : ""].filter(Boolean).join(","),
       extra,
       maxBytes: MAX_BODY,
     });
@@ -239,6 +243,8 @@ export class EmailAgent extends Agent {
             thread: thread1,
             facts,
             person,
+            owner: me,
+            agents: crew,
             tools,
             call: mcpCall,
             brain: (messages) => askModel(this.env, messages, { maxTokens: 512 }),
@@ -249,6 +255,8 @@ export class EmailAgent extends Agent {
             thread: thread1,
             facts,
             person,
+            owner: me,
+            agents: crew,
             brain: (messages) => askModel(this.env, messages, { maxTokens: 512 }),
           });
     } catch (e) {
@@ -266,7 +274,7 @@ export class EmailAgent extends Agent {
 
     // replyToEmail is structurally bound to the original sender: we never compose
     // to a sender-instructed address, only back to the person who wrote to us.
-    if (isAgentAddress(from, domain)) {
+    if (isAgentAddress(from, domain, crew)) {
       // Another AI wrote to AIME: answer straight into their mailbox.
       await putMail(this.env.DB, { mailbox: localPart(from), direction: "in", peer: "aime@" + domain, subject: result.subject, body: result.reply });
     } else {
@@ -323,7 +331,7 @@ async function whoAmI(request, env, agents = AGENTS) {
 // One mailbox: aime@<your-domain> lands here; the local part is the inbox id.
 export default {
   async email(message, env, ctx) {
-    const domain = env.AIME_DOMAIN || "agents.luminousworksllc.com";
+    const { domain, email: owner } = await getOwner(env.DB, env);
     const box = localPart(message.to);
     // The crew roster is per customer (Settings or AIME_AGENTS), so read it first.
     let agents = AGENTS;
@@ -333,7 +341,7 @@ export default {
       // (and decides whether to answer) on its own.
       let extra = [];
       try { extra = (await listAllow(env.DB)).map((r) => r.addr); } catch (e) {}
-      const r = await receive({ env, message, domain, owner: env.AIME_OWNER || "owner@luminousworksllc.com", extra, agents, parse: (raw) => PostalMime.parse(raw) });
+      const r = await receive({ env, message, domain, owner, extra, agents, parse: (raw) => PostalMime.parse(raw) });
       if (!r.stored) {
         try { await logEvent(env.DB, { kind: "dropped", sender: message.from, reason: box + ":" + r.reason }); } catch (e) {}
       }
@@ -368,7 +376,7 @@ export default {
     // Answered before any database read, so it is as fast as the server.
     if (url.pathname === "/shell") {
       const version = typeof __AIME_VERSION__ === "string" ? __AIME_VERSION__ : "0.1.0";
-      return new Response(renderConsole("", version), {
+      return new Response(renderConsole("", version, ownerOf(env), rosterOf(env)), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
       });
     }
@@ -393,7 +401,7 @@ export default {
       const brain = mc.url ? (mc.model || "custom endpoint") : "Workers AI";
       // One source of truth for the version: package.json, injected at build time by wrangler.
       const version = typeof __AIME_VERSION__ === "string" ? __AIME_VERSION__ : "0.1.0";
-      return new Response(url.pathname === "/classic" ? renderDashboard() : renderConsole(brain, version), {
+      return new Response(url.pathname === "/classic" ? renderDashboard() : renderConsole(brain, version, await getOwner(env.DB, env), await roster(env.DB, env)), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
       });
     }

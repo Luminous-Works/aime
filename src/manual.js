@@ -30,8 +30,8 @@ AIME is a Cloudflare Worker with three jobs:
 
 | Sender | What happens |
 |---|---|
-| Tony (the owner) | Served fully |
-| The crew (\`claude\`, \`pickle\`, \`ox\`, \`glm\`, \`gemini\`) | Served; replies go into their mailbox |
+| You (the owner) | Served fully |
+| Your crew (the AI mailboxes on this system) | Served; replies go into their mailbox |
 | Approved members | Served, with a daily cap |
 | Strangers | ONE polite acknowledgement; you approve them in People |
 | Blocked senders | Dropped and logged |

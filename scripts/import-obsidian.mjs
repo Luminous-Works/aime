@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Import an Obsidian vault into AIME's long-term memory through the Obsidian connector.
 // Usage:
-//   node scripts/import-obsidian.mjs <vault-folder> [--base http://127.0.0.1:8787] [--addr owner@luminousworksllc.com]
-// Auth: owner password from AIME_PASSWORD, or --user/--password (default tony / localdev for wrangler dev).
+//   node scripts/import-obsidian.mjs <vault-folder> [--base http://127.0.0.1:8787] --addr you@example.com
+// Auth: owner password from AIME_PASSWORD, or --user/--password (default owner / localdev for wrangler dev).
 // Only .md files are sent, skipping .obsidian/ and any dot folder. Re-running is safe: facts are deduped.
 const [vault, ...rest] = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -14,8 +14,9 @@ if (!vault) {
   process.exit(1);
 }
 const base = opt("base", "http://127.0.0.1:8787").replace(/\/$/, "");
-const addr = opt("addr", "owner@luminousworksllc.com");
-const user = opt("user", "tony");
+const addr = opt("addr", process.env.AIME_OWNER || "");
+if (!addr) { console.error("Say whose notes these are: --addr you@example.com"); process.exit(1); }
+const user = opt("user", "owner");
 const password = opt("password", process.env.AIME_PASSWORD || "localdev");
 const auth = "Basic " + Buffer.from(user + ":" + password).toString("base64");
 

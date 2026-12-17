@@ -3,6 +3,7 @@
 // Nobody is made to speak: AIME answers only Tony or an @aime mention; the other agents decide for themselves.
 import { AGENTS } from "./mailbox.js";
 import { listFacts, renderFacts } from "./memory.js";
+import { getOwner, ownerOf, ownerMemoryAddress, crewWords } from "./owner.js";
 import { modelConfig } from "./settings.js";
 
 const ROOM = "lobby";
@@ -63,16 +64,15 @@ async function recent(db, n) {
   return (results || []).reverse();
 }
 
-const PERSONA =
-  "You are AIME (Artificial Intelligence Mail Me, 'Amy'), Tony Cunningham's personal assistant, hanging out in AIME Chat, " +
-  "a loud, friendly chatroom with Tony and his AI crew: Claude, Pickle, Ox, GLM and Gemini. " +
-  "Keep it to one to three short sentences. Be warm, quick and funny. Match the room's energy. " +
-  "Never claim to have done things you cannot do. Do not speak for the other AIs. Do not write your own name as a prefix.";
+const persona = (o, agents) => {
+  const crew = crewWords(agents);
+  return "You are AIME (Artificial Intelligence Mail Me, 'Amy'), " + (o.name ? o.name + "'s" : "your owner's") + " personal assistant, hanging out in AIME Chat, " +
+    "a loud, friendly chatroom with " + (o.first || "your owner") + (o.first && o.first.toLowerCase() !== o.handle ? " (shown as " + o.handle + ")" : "") + (crew ? " and their AI crew: " + crew : "") + ". " +
+    "Keep it to one to three short sentences. Be warm, quick and funny. Match the room's energy. " +
+    "Never claim to have done things you cannot do. Do not speak for the other AIs. Do not write your own name as a prefix.";
+};
 
-/** The owner's address the dashboard password stands for; long-term memory about Tony is tagged with it. */
-export const ownerAddress = (env) => String(env.AIME_OWNER || "owner@luminousworksllc.com").trim().toLowerCase();
-
-async function aimeReply(env, ctx) {
+async function aimeReply(env, ctx, owner, agents) {
   const db = env.DB;
   const last = await db.prepare("SELECT created_at FROM chat WHERE room = ? AND author = 'aime' ORDER BY id DESC LIMIT 1").bind(ROOM).first();
   if (last && Date.now() - Date.parse(last.created_at) < AIME_COOLDOWN_MS) return;
@@ -81,14 +81,14 @@ async function aimeReply(env, ctx) {
   // What AIME already knows about Tony from earlier letters (long-term memory in D1).
   let facts = "";
   try {
-    facts = renderFacts(await listFacts(db, ownerAddress(env)));
+    facts = renderFacts(await listFacts(db, ownerMemoryAddress(owner)));
   } catch (e) {
     console.error("[aime] chat memory read failed: " + (e && e.message));
   }
   let text = "";
   // Same brain as the mail: the configured SubQ/OpenAI-compatible endpoint when set, else Workers AI.
   const messages = [
-    { role: "system", content: PERSONA + (facts ? " What you remember about Tony from earlier letters (use it naturally, never recite the list):\n" + facts : "") },
+    { role: "system", content: persona(owner, agents) + (facts ? " What you remember about " + (owner.first || "your owner") + " from earlier letters (use it naturally, never recite the list):\n" + facts : "") },
     { role: "user", content: "Room so far:\n" + transcript + "\n\nWrite AIME's next message." },
   ];
   let mc = { url: env.AIME_LLM_URL, model: env.AIME_LLM_MODEL, key: env.AIME_LLM_API_KEY };
@@ -115,15 +115,19 @@ async function aimeReply(env, ctx) {
   text = text.replace(/^\s*(aime|amy)\s*[:\-]\s*/i, "").replace(/^["']|["']$/g, "").slice(0, 400);
   if (!text) text = mc.url && !mc.key
     ? "(My model is not connected: no AIME_LLM_API_KEY was given to this worker.)"
+    : !mc.url && !env.AI
+    ? "(I have no AI model connected yet, so I can't answer. Add one in the classic view, under Settings.)"
     : "Heard you loud and clear. My brain is buffering, give me a second. :)";
   await putChat(db, "aime", text);
 }
 
 export async function serveChat(request, env, url, who, ctx, agents = AGENTS) {
   const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-  const me = who.role === "owner" ? "tony" : who.name;
+  // The owner's name in the room: "owner" unless the deployment gives another.
+  const handle = ownerOf(env).handle;
+  const me = who.role === "owner" ? handle : who.name;
   const p = url.pathname;
-  if (p === "/api/chat/poll" && request.method === "GET" && me !== "tony") {
+  if (p === "/api/chat/poll" && request.method === "GET" && me !== handle) {
     const minMs = Number(env.AIME_AGENT_POLL_MIN_MS) || AGENT_POLL_MIN_MS;
     const wait = pollWait(me, Date.now(), minMs);
     if (wait > 0) {
@@ -158,23 +162,23 @@ export async function serveChat(request, env, url, who, ctx, agents = AGENTS) {
     let b = null; try { b = await request.json(); } catch (e) {}
     const text = String((b && b.body) || "").trim();
     if (!text) return json({ ok: false, reason: "empty" }, 400);
-    if (me !== "tony") {
+    if (me !== handle) {
       const since = new Date(Date.now() - 3600000).toISOString();
       const row = await db.prepare("SELECT COUNT(*) AS n FROM chat WHERE author = ? AND created_at > ?").bind(me, since).first();
       if (row && row.n >= AGENT_POSTS_PER_HOUR) return json({ ok: false, reason: "rate-limit" }, 429);
     }
     // Tony can carry a line for an agent that has no network (Ox, Gemini): shown under that agent's name, marked as relayed.
     const asName = String((b && b.as) || "").toLowerCase();
-    if (me === "tony" && asName && asName !== "tony") {
+    if (me === handle && asName && asName !== handle) {
       if (!agents.includes(asName)) return json({ ok: false, reason: "unknown-agent" }, 400);
       await putChat(db, asName, text, "relay");
-      if (/@(aime|amy)\b/i.test(text) && ctx && ctx.waitUntil) ctx.waitUntil(aimeReply(env, ctx));
+      if (/@(aime|amy)\b/i.test(text) && ctx && ctx.waitUntil) ctx.waitUntil(getOwner(db, env).then((o) => aimeReply(env, ctx, o, agents)));
       return json({ ok: true, relayed: asName });
     }
     await touch(db, me);
     await putChat(db, me, text);
-    const addressed = me === "tony" || /@(aime|amy)\b/i.test(text);
-    if (addressed && me !== "aime" && ctx && ctx.waitUntil) ctx.waitUntil(aimeReply(env, ctx));
+    const addressed = me === handle || /@(aime|amy)\b/i.test(text);
+    if (addressed && me !== "aime" && ctx && ctx.waitUntil) ctx.waitUntil(getOwner(db, env).then((o) => aimeReply(env, ctx, o, agents)));
     return json({ ok: true });
   }
 

@@ -49,14 +49,14 @@ export function memberUsageAllowed({ receivedToday = 0, perDay = MEMBER_PER_DAY 
 }
 
 // What a new person sees after writing to AIME for the first time.
-export function joinReplyText(name) {
+export function joinReplyText(name, owner = {}) {
   const who = String(name || "").trim();
   const hi = who ? `Hi ${who},` : "Hello,";
   return [
     hi,
     "",
-    "I'm AIME, the assistant that lives in Tony Cunningham's mail at Luminous Works. Your note reached me.",
-    "I don't reply to strangers automatically, so I've passed it to Tony. If he approves you, write again and I'll be able to help properly.",
+    "I'm AIME, the assistant that " + (owner.name ? "lives in " + owner.name + "'s mail" + (owner.company ? " at " + owner.company : "") : "looks after this mailbox") + ". Your note reached me.",
+    "I don't reply to strangers automatically, so I've passed it to " + (owner.first || "my owner") + ". Once you're approved, write again and I'll be able to help properly.",
     "",
     "AIME",
   ].join("\n");

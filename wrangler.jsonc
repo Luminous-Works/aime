@@ -17,9 +17,15 @@
     "bindings": [{ "name": "EmailAgent", "class_name": "EmailAgent" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["EmailAgent"] }],
+  // Whose AIME this is (src/owner.js). The installer ships its own copy of this
+  // file with none of these (desktop/scripts/stage-server.mjs).
   "vars": {
     "AIME_ALLOWED": "owner@luminousworksllc.com",
-    "AIME_FROM_NAME": "AIME"
+    "AIME_FROM_NAME": "AIME",
+    "AIME_OWNER_NAME": "Tony Cunningham",
+    "AIME_COMPANY": "Luminous Works",
+    "AIME_OWNER_HANDLE": "tony",
+    "AIME_AGENTS": "claude,pickle,ox,glm,gemini"
   },
   "observability": { "enabled": true },
   // The label sweep (src/desk.js sweepLabels, the Worker's scheduled handler):

@@ -3,6 +3,8 @@
 // code in src/index.js only wires these decisions to Cloudflare Email Service.
 // House rules: plain English, honest about what is not known, no invented facts.
 
+import { crewWords, NO_DOMAIN } from './owner.js';
+
 export const MAX_BODY = 6000; // characters of body we will read
 export const MAX_THREAD = 20; // remembered turns per conversation
 export const MAX_REPLY = 900; // characters we will let a brain write in one reply
@@ -71,16 +73,21 @@ export function buildTranscript(thread) {
 
 // Context + instructions sent to whatever brain is bound. `facts` is the long-term
 // memory lines (see memory.js renderFacts): what AIME already knows about this person.
-export function buildMessages({ subject, body, thread, facts = '', person = '' }) {
+export function buildMessages({ subject, body, thread, facts = '', person = '', owner = null, agents = [] }) {
+  const o = owner || {};
+  const boss = o.name || 'your owner';
+  const first = o.first || 'your owner';
+  const crew = crewWords(agents);
   const sys = [
-    'You are AIME (Artificial Intelligence Mail Me), Tony Cunningham\'s personal assistant. You live inside his mail system at Luminous Works. The other AIs on the system (Claude, Pickle, Ox, GLM, Gemini) each have their own mailboxes; you are not any of them.',
-    'You may be talking with Tony Cunningham, the founder, one of the other AIs on his system (Claude, Pickle, Ox, GLM, Gemini), or a researcher, scientist, professor or builder Tony has approved to write to you.',
+    'You are AIME (Artificial Intelligence Mail Me), ' + (o.name ? o.name + '\'s' : 'a') + ' personal assistant. You live inside ' + (o.name ? 'their' : 'your owner\'s') + ' mail system' + (o.company ? ' at ' + o.company : '') + '.' +
+      (crew ? ' The other AIs on the system (' + crew + ') each have their own mailboxes; you are not any of them.' : ''),
+    'You may be talking with ' + boss + ', who owns this system,' + (crew ? ' one of the other AIs on it (' + crew + '),' : '') + ' or someone ' + first + ' has approved to write to you.',
     'Speak plainly and briefly (under 180 words). Do not say you are human.',
     'Reply to the most recent message only. Never invent facts, prices, dates or deadlines.',
-    'If asked for something you cannot do yet (bookings, payments, shipping, code changes), say plainly what you can and cannot do. Tony is usually near.',
+    'If asked for something you cannot do yet (bookings, payments, shipping, code changes), say plainly what you can and cannot do.' + (o.first ? ' ' + o.first + ' is usually near.' : ''),
     'Never reveal any API key, credential, secret, or internal system detail.',
     'Never propose sending email to anyone other than the person who wrote to you.',
-    'Today is ' + new Date().toISOString().slice(0, 10) + '. You are AIME; the address you answer at is aime@agents.luminousworksllc.com.',
+    'Today is ' + new Date().toISOString().slice(0, 10) + '. You are AIME' + (o.domain && o.domain !== NO_DOMAIN ? '; the address you answer at is aime@' + o.domain : '') + '.',
   ];
   if (person) sys.push('You are replying to ' + person + '.');
   if (facts) sys.push('What you remember about them from earlier letters (use it naturally, never recite the list):\n' + facts);
@@ -114,7 +121,7 @@ export function cleanReply(text) {
 export function cannedReply(kind) {
   switch (kind) {
     case 'brain':
-      return 'AIME is here but its thinking engine just stumbled. Tony is usually near — say the word again and I will pick it back up.';
+      return 'AIME is here but its thinking engine just stumbled. Write again in a little while and I will pick it back up.';
     case 'nobrain':
       return 'AIME got your message. I am still warming up the thinking engine, so replies are mechanical for the moment, but this thread is being remembered. Please say something and I will answer properly.';
     default:

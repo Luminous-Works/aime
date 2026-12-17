@@ -36,16 +36,16 @@ export function noteText(md) {
 // Frontmatter `type:` (user/feedback/project/reference) and the vault folder both say
 // what a note is about. Profile facts are about the person and lead every prompt;
 // feedback is how he wants work done, ranked just under them (see memory.factTier).
-export function classifyNote(notePath, fmType = "") {
+export function classifyNote(notePath, fmType = "", who = "The owner") {
   const p = String(notePath || "").toLowerCase();
   const t = String(fmType || "").toLowerCase();
   const isFeedback = t === "feedback" || /(^|\/)feedback\//.test(p);
   const isProfile = t === "user" || /(^|\/)user\//.test(p);
-  if (isProfile) return { kind: "profile", topic: "Tony" };
-  if (isFeedback) return { kind: "guidance", topic: "Tony" };
-  if (t === "project" || /(^|\/)projects?\//.test(p)) return { kind: "note", topic: "Tony's project" };
-  if (t === "reference" || /(^|\/)references?\//.test(p)) return { kind: "note", topic: "Tony's reference" };
-  return { kind: "note", topic: "Tony's notes" };
+  if (isProfile) return { kind: "profile", topic: who };
+  if (isFeedback) return { kind: "guidance", topic: who };
+  if (t === "project" || /(^|\/)projects?\//.test(p)) return { kind: "note", topic: who + "'s project" };
+  if (t === "reference" || /(^|\/)references?\//.test(p)) return { kind: "note", topic: who + "'s reference" };
+  return { kind: "note", topic: who + "'s notes" };
 }
 
 const title = (notePath) => String(notePath || "").split("/").pop().replace(/\.md$/i, "").replace(/[_-]+/g, " ").trim();
@@ -55,7 +55,7 @@ const title = (notePath) => String(notePath || "").split("/").pop().replace(/\.m
 function sentence(part, topic) {
   const t = part.replace(/\s+/g, " ").trim().replace(/^["'“”]+|["'“”]+$/g, "");
   if (!t || t.length < 15 || /^[\w\s-]{0,30}:$/.test(t)) return "";
-  return /^(he|she|they|it|his|her|their|tony|tyrone)\b/i.test(t) ? t : topic + ": " + t;
+  return /^(he|she|they|it|his|her|their|i|my)\b/i.test(t) ? t : topic + ": " + t;
 }
 
 /**
@@ -63,8 +63,8 @@ function sentence(part, topic) {
  * The first paragraph is the note's claim, so its first few sentences come first;
  * later lines are kept only when they are prose, not tables or stray fragments.
  */
-export function noteToFacts(notePath, md) {
-  const { kind, topic } = classifyNote(notePath, fmType(md));
+export function noteToFacts(notePath, md, who) {
+  const { kind, topic } = classifyNote(notePath, fmType(md), who);
   const t = title(notePath);
   const label = t ? t.charAt(0).toUpperCase() + t.slice(1) : topic;
   const body = noteText(md).slice(0, MAX_NOTE_BYTES);
@@ -93,11 +93,11 @@ export function noteToFacts(notePath, md) {
 }
 
 // A vault is walked in the worker (no filesystem there): the client sends [{path, content}].
-export function vaultToFacts(files) {
+export function vaultToFacts(files, who) {
   const out = [];
   (Array.isArray(files) ? files : []).forEach((f) => {
     if (!f || !/\.md$/i.test(f.path || "")) return;
-    noteToFacts(f.path, f.content).forEach((fact) => {
+    noteToFacts(f.path, f.content, who).forEach((fact) => {
       const { kind } = classifyNote(f.path, fmType(f.content));
       out.push({ fact, source: kind === "note" ? "obsidian:" + f.path : kind });
     });

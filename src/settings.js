@@ -16,7 +16,7 @@ export const DEFAULT_AGENTS = ["claude", "pickle", "ox", "glm", "gemini"];
 export const MAX_AGENTS = 16;
 // Keys that are write-only over the API.
 export const SECRET_KEYS = ["llm_key", "voice_key"];
-export const SETTING_KEYS = ["agents", "provider", "llm_url", "llm_model", "llm_key", "voice_id", "voice_key"];
+export const SETTING_KEYS = ["agents", "provider", "llm_url", "llm_model", "llm_key", "voice_id", "voice_key", "owner_name", "owner_email", "owner_company"];
 
 // Model providers a customer can pick from in Settings. "custom" takes any URL.
 export const PROVIDERS = [
@@ -83,6 +83,11 @@ export async function roster(db, env = {}) {
   let saved = null;
   try { saved = await rawSetting(db, "agents"); } catch (e) {}
   if (saved) { const p = parseAgents(saved).agents; if (p.length) return p; }
+  return rosterOf(env);
+}
+
+/** The crew the deployment set, with no database read. */
+export function rosterOf(env = {}) {
   const fromEnv = parseAgents(env && env.AIME_AGENTS).agents;
   return fromEnv.length ? fromEnv : DEFAULT_AGENTS.slice();
 }
@@ -133,6 +138,8 @@ export async function saveSetting(db, key, value) {
   if (key === "provider" && String(value)) {
     if (!PROVIDERS.some((p) => p.id === String(value))) return { ok: false, error: "unknown provider" };
   }
+  if (key === "owner_email" && value && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(String(value).trim())) return { ok: false, error: "that does not look like an email address" };
+  if (/^owner_/.test(key)) return setSetting(db, key, String(value == null ? "" : value).replace(/[\x00-\x1f<>]+/g, " ").trim().slice(0, key === "owner_email" ? 200 : 80));
   if (key === "llm_url" && value && !/^https?:\/\//i.test(String(value))) return { ok: false, error: "url must start with http:// or https://" };
   return setSetting(db, key, value);
 }

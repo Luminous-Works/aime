@@ -12,10 +12,11 @@
 // The whole folder ships (tauri.conf.json names the folder, not its files), which
 // is why it is made from nothing each time and checked at the end: whatever is
 // in it lands on every customer's computer.
-import { copyFileSync, cpSync, mkdirSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { customerConfig, OURS } from "./customer-config.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const project = join(here, "..", "..");
@@ -40,10 +41,14 @@ mkdirSync(out, { recursive: true });
 
 // Source and config.
 // scripts/ too: the Gmail bridge and the mail reader are started from it.
-for (const name of ["src", "scripts", "package.json", "package-lock.json", "wrangler.jsonc", "schema.sql"]) {
+for (const name of ["src", "scripts", "package.json", "package-lock.json", "schema.sql"]) {
   const from = join(project, name);
   if (existsSync(from)) cpSync(from, join(out, name), { recursive: true });
 }
+// The customer's own settings file: an AIME that belongs to nobody yet. The
+// owner's name and address are typed in Settings > You; nothing of ours ships,
+// least of all an address of ours that their AIME would obey.
+writeFileSync(join(out, "wrangler.jsonc"), JSON.stringify(customerConfig(), null, 2) + "\n");
 // The production dependencies, installed here, plus wrangler: it is a dev
 // dependency of the Worker but it is what RUNS the server, so the shipped app
 // cannot start AIME without it.
@@ -64,6 +69,12 @@ writeFileSync(
 for (const name of PRIVATE) {
   if (existsSync(join(out, name))) {
     console.error("STOP: " + name + " is in the folder that ships to customers.");
+    process.exit(1);
+  }
+}
+for (const mark of OURS) {
+  if (readFileSync(join(out, "wrangler.jsonc"), "utf8").toLowerCase().includes(mark)) {
+    console.error("STOP: our own \"" + mark + "\" is in the settings that ship to customers.");
     process.exit(1);
   }
 }
