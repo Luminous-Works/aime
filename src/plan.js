@@ -86,16 +86,24 @@ let known = "";
 const MAX_WRONG = 20;
 let wrong = { since: 0, n: 0 };
 
-export async function ownerPasswordOk(request, env, now = Date.now()) {
-  const [iter, salt, want] = String((env && env.AIME_OWNER_PASS) || "").split("$");
-  if (!want || !/^\d+$/.test(iter)) return false;
-  const m = /^Basic\s+(.+)$/i.exec(request.headers.get("authorization") || "");
-  if (!m) return false;
-  let text = "";
-  try { text = new TextDecoder().decode(Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0))); } catch (e) { return false; }
-  const at = text.indexOf(":");
-  if (at < 0) return false;
-  const pass = text.slice(at + 1);
+// A password changed on the sign-in page lives in this install's own database
+// and replaces the one from the signup.
+const CHANGED = "owner_pass";
+export async function ownerPass(env) {
+  if (!env || !env.AIME_OWNER_PASS) return "";
+  try { const v = await rawSetting(env.DB, CHANGED); if (v) return v; } catch (e) {}
+  return String(env.AIME_OWNER_PASS);
+}
+export async function changePassword(env, password) {
+  const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const rounds = 100000; // the most Cloudflare's runtime will do
+  await setSetting(env.DB, CHANGED, rounds + "$" + salt + "$" + (await passwordHash(password, salt, rounds)));
+}
+
+/** Is this the owner's password? */
+export async function checkPassword(env, pass, now = Date.now()) {
+  const [iter, salt, want] = (await ownerPass(env)).split("$");
+  if (!want || !/^\d+$/.test(iter) || !pass) return false;
   const quick = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(want + "\n" + pass)));
   if (known && same(known, quick)) return true;
   if (now - wrong.since > 60000) wrong = { since: now, n: 0 };
@@ -103,6 +111,33 @@ export async function ownerPasswordOk(request, env, now = Date.now()) {
   if (same(await passwordHash(pass, salt, Number(iter)), want)) { known = quick; return true; }
   wrong.n++;
   return false;
+}
+
+export async function ownerPasswordOk(request, env, now = Date.now()) {
+  if (!env || !env.AIME_OWNER_PASS) return false;
+  const m = /^Basic\s+(.+)$/i.exec(request.headers.get("authorization") || "");
+  if (!m) return false;
+  let text = "";
+  try { text = new TextDecoder().decode(Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0))); } catch (e) { return false; }
+  const at = text.indexOf(":");
+  return at < 0 ? false : checkPassword(env, text.slice(at + 1), now);
+}
+
+// ---------- signed slips: the sign-in cookie and the new-password link ----------
+// "<expires>.<signature>". The signature covers the password's hash, so changing
+// the password ends every sign-in and every unused link at once.
+async function sign(env, what, until) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("aime-slip:" + env.EMAIL_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode([what, until, await ownerPass(env)].join("\n"))));
+}
+export async function slip(env, what, ms, now = Date.now()) {
+  const until = now + ms;
+  return until + "." + (await sign(env, what, until));
+}
+export async function slipOk(env, what, value, now = Date.now()) {
+  const [until, sig] = String(value || "").split(".");
+  if (!env || !env.EMAIL_SECRET || !env.AIME_OWNER_PASS || !sig || !/^\d{13}$/.test(until) || Number(until) < now) return false;
+  return same(sig, await sign(env, what, until));
 }
 
 /** A page on another site may not act through a browser that is signed in here. */

@@ -25,6 +25,7 @@ import { serveDesk, ensureDesk, sweepLabels } from "./desk.js";
 import { renderManual } from "./manual.js";
 import { serveVoice } from "./voice.js";
 import { roster, rosterOf, modelConfig, serveSettings } from "./settings.js";
+import { cookieOk, hosted, serveSignIn, toSignIn } from "./signin.js";
 import { getOwner, ownerOf } from "./owner.js";
 import { mayReply, ownerPasswordOk, fromAnotherSite } from "./plan.js";
 
@@ -306,7 +307,7 @@ export class EmailAgent extends Agent {
 // Who is calling? The dashboard password is the owner. Otherwise the user name is an agent's
 // name and the password is that agent's own key (scoped to that agent's mailbox).
 async function whoAmI(request, env, agents = AGENTS) {
-  if (checkAuth(request, env) || (await ownerPasswordOk(request, env))) return { role: "owner" };
+  if (checkAuth(request, env) || (await cookieOk(request, env)) || (await ownerPasswordOk(request, env))) return { role: "owner" };
   // The AIME Desktop on this machine signs in by itself: it sends the token as
   // a bearer header (the window never has to ask for a password), and only a
   // request coming from this machine itself is accepted.
@@ -354,6 +355,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/health") return new Response("ok");
+    const signin = await serveSignIn(request, env, url);
+    if (signin) return signin;
     // Coming back from an app's sign-in page, in the person's browser (src/connector-auth.js).
     // No sign-in of AIME's own: only someone who holds the secret `state` gets anywhere.
     if (url.pathname === "/oauth/callback" && request.method === "GET") {
@@ -387,6 +390,7 @@ export default {
       // startup should get it as fast as the server can answer.
       let agents0 = AGENTS;
       const who = await whoAmI(request, env, agents0);
+      if (!who && hosted(env)) return toSignIn();
       if (!who) {
         return new Response("AIME — sign in required", {
           status: 401,
@@ -400,7 +404,7 @@ export default {
       const brain = mc.url ? (mc.model || "custom endpoint") : "Workers AI";
       // One source of truth for the version: package.json, injected at build time by wrangler.
       const version = typeof __AIME_VERSION__ === "string" ? __AIME_VERSION__ : "0.1.0";
-      return new Response(url.pathname === "/classic" ? renderDashboard() : renderConsole(brain, version, await getOwner(env.DB, env), await roster(env.DB, env)), {
+      return new Response(url.pathname === "/classic" ? renderDashboard() : renderConsole(brain, version, { ...(await getOwner(env.DB, env)), hosted: hosted(env) }, await roster(env.DB, env)), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
       });
     }

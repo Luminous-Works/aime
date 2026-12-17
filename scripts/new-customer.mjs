@@ -56,6 +56,7 @@ export function hostedConfig(c, databaseId, s = SETTINGS) {
       AIME_REPLIES_PER_MONTH: String(s.replies),
       AIME_SITE: s.site,
       AIME_CUSTOMER: c.id,
+      AIME_HELP: "owner@luminousworksllc.com",
     },
     observability: { enabled: true },
     triggers: { crons: ["0 */6 * * *"] },
@@ -70,9 +71,9 @@ export function welcomeLetter(c, url, s = SETTINGS) {
     "Your AIME is ready.",
     "",
     `Its address:      ${addressOf(c.handle, s)}`,
-    `Mission Control:  ${url}`,
+    `Sign in here:     ${url}/login`,
     "",
-    "Sign in with your email address and the password you chose when you signed up.",
+    `Your password is the one you typed on the signup page. If you don't remember it, press "Forgot your password?" there. You can also always get in from ${s.site}: press Sign in.`,
     "",
     `Try it now: send a letter to ${addressOf(c.handle, s)} from this address, and AIME will answer. When somebody new writes, they get one polite acknowledgement and wait in People until you approve them.`,
     "",
@@ -151,7 +152,7 @@ async function setUp(c, { letter = true } = {}) {
 
   let up = false;
   for (let i = 0; i < 30 && !up; i++) {
-    try { up = (await fetch(url + "/health", { signal: AbortSignal.timeout(5000) })).ok && (await fetch(url + "/api/settings")).status === 401; } catch (e) {}
+    try { up = (await fetch(url + "/health", { signal: AbortSignal.timeout(5000) })).ok && (await fetch(url + "/login")).ok && (await fetch(url + "/api/settings")).status === 401; } catch (e) {}
     if (!up) await new Promise((r) => setTimeout(r, 3000));
   }
   if (!up) throw new Error(url + " does not answer yet. Run this again in a few minutes.");

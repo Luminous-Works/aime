@@ -144,7 +144,7 @@ test("a hosted AIME is the customer's: their name, their address, none of our cr
   const c = { id: "1", handle: "ada", email: "ada@gmail.com", name: "Ada Lovelace" }, cfg = hostedConfig(c, "db");
   const o = ownerOf(cfg.vars);
   assert.equal(o.mailbox, "ada@agents.luminousworksllc.com"); assert.equal(o.email, "ada@gmail.com"); assert.equal(o.domain, "aime.invalid");
-  assert.doesNotMatch(JSON.stringify(cfg.vars), /tony|pickle|owner@/i);
+  assert.doesNotMatch(JSON.stringify({ ...cfg.vars, AIME_HELP: "" }), /tony|pickle|owner@/i);
   assert.equal(cfg.d1_databases[0].database_name, "aime-ada");
   assert.match(welcomeLetter(c, "https://x.workers.dev"), /Hi Ada,[\s\S]*ada@agents/);
 });
@@ -156,4 +156,39 @@ test("one person's letters never reach another's reply", async () => {
   assert.deepEqual((await personThread(DB, "bo@example.org")).map((x) => x.text), ["hello"]);
   assert.deepEqual((await personThread(DB, "ada@example.com")).map((x) => x.role), ["user", "assistant"]);
   assert.doesNotMatch(readFileSync(new URL("../src/index.js", import.meta.url), "utf8"), /state\.thread/);
+});
+test("the sign-in page: password, cookie, forgotten password, sign out", async () => {
+  const { serveSignIn, cookieOk } = await import("../src/signin.js");
+  const DB = d1(), { customer } = await make(DB), c = await row(DB, customer), sent = [];
+  await DB.prepare("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
+  const env = { DB, EMAIL_SECRET: "s", AIME_OWNER: "ada@example.com", AIME_ADDRESS: "ada@a.test", AIME_OWNER_PASS: `${c.rounds}$${c.salt}$${c.password_hash}`, EMAIL: { send: async (m) => sent.push(m) } };
+  const ask = (path, body, headers = {}) => { const u = "https://x.test" + path; return serveSignIn(new Request(u, body ? { method: "POST", headers, body: new URLSearchParams(body) } : { headers }), env, new URL(u)); };
+  const cookieOf = (r) => r.headers.get("set-cookie").split(";")[0], known = (ck) => cookieOk(new Request("https://x.test/", { headers: { cookie: "a=b; " + ck } }), env);
+  assert.equal(await serveSignIn(new Request("https://x.test/login"), { DB }, new URL("https://x.test/login")), null); // desktop and self-hosted
+  assert.match(await (await ask("/login")).text(), /Welcome back[\s\S]*ada@a\.test/);
+  assert.equal((await ask("/login", { password: "wrong one here" })).status, 401);
+  const r = await ask("/login", { password: "correct horse" }); assert.equal(r.status, 303);
+  assert.match(r.headers.get("set-cookie"), /HttpOnly; Secure; SameSite=Lax/);
+  const ck = cookieOf(r); assert.equal(await known(ck), true); assert.equal(await known(ck.slice(0, -1) + (ck.endsWith("0") ? "1" : "0")), false); assert.equal(await known("x=y"), false);
+  assert.equal((await ask("/login/forgot", { a: "1" }, { "sec-fetch-site": "cross-site" })).status, 403);
+  await ask("/login/forgot", { a: "1" }); await ask("/login/forgot", { a: "1" });
+  assert.equal(sent.length, 1); assert.equal(sent[0].to, "ada@example.com");
+  const t = sent[0].text.match(/t=(\S+)/)[1];
+  assert.equal((await ask("/login/new?t=" + ck.split("=")[1])).status, 400); // a sign-in is not a reset link
+  assert.equal((await ask("/login/new", { t, password: "short" })).status, 400);
+  const n = await ask("/login/new", { t, password: "a brand new one" }); assert.equal(n.status, 303);
+  assert.equal(await known(ck), false); assert.equal(await known(cookieOf(n)), true); // old sign-ins end
+  assert.equal((await ask("/login/new", { t, password: "once more please" })).status, 400); // once only
+  assert.equal((await ask("/login", { password: "correct horse" })).status, 401);
+  assert.equal((await ask("/login", { password: "a brand new one" })).status, 303);
+  assert.match((await ask("/logout", { a: "1" })).headers.get("set-cookie"), /Max-Age=0/);
+});
+test("the website's Sign in finds your AIME, and says so when it is not ready", async () => {
+  const { onRequestGet } = await import("../site/functions/api/signin.js");
+  const DB = d1(), { customer } = await make(DB), ask = async (a) => { const r = await onRequestGet({ request: new Request("https://s.test/api/signin?address=" + encodeURIComponent(a)), env: { DB } }); return { s: r.status, ...(await r.json()) }; };
+  assert.equal((await ask("ada")).s, 404);
+  await DB.prepare("UPDATE customers SET paid_plan = 'personal' WHERE id = ?").bind(customer).run(); assert.equal((await ask("ada")).s, 409);
+  await DB.prepare("UPDATE customers SET ready_at = 'x', url = 'https://aime-ada.w.workers.dev' WHERE id = ?").bind(customer).run();
+  assert.equal((await ask(" Ada@agents.luminousworksllc.com ")).url, "https://aime-ada.w.workers.dev/login");
+  assert.equal((await ask("ada@gmail.com")).s, 400);
 });

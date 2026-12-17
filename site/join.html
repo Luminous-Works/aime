@@ -72,7 +72,7 @@
       <form id="joinForm" novalidate>
         <div class="field"><label for="name">Your name</label><input id="name" autocomplete="name" placeholder="Ada Lovelace"></div>
         <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="you@yourdomain.com"></div>
-        <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="new-password" placeholder="at least 10 characters"></div>
+        <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="new-password" placeholder="at least 10 characters" aria-describedby="pwHint"><small id="pwHint" style="display:block;color:var(--dim);margin-top:6px">You will sign in to your AIME with this.</small></div>
         <div class="field"><label for="handle">Your AIME address</label>
           <div class="addr"><input id="handle" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30" placeholder="ada" aria-describedby="handleHint"><span>@agents.luminousworksllc.com</span></div>
           <small id="handleHint">People write to this address and AIME answers. 3 to 30 letters, numbers or dashes.</small></div>
@@ -84,7 +84,7 @@
         </div>
         <div id="note" role="status"></div>
       </form>
-      <div class="fine">Already have one? Sign in on the AIME you use, or write to <a href="mailto:owner@luminousworksllc.com">owner@luminousworksllc.com</a>.</div>
+      <div class="fine">Already have one? <a href="signin.html">Sign in</a>, or write to <a href="mailto:owner@luminousworksllc.com">owner@luminousworksllc.com</a>.</div>
     </div>
   </div>
 </main>
