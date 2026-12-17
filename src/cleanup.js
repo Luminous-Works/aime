@@ -131,7 +131,7 @@ export async function serveCleanup(request, env, url, call, ask, agents = []) {
   if (account.kind === "crew") return json({ ok: false, error: "This is AIME's own mailbox." });
   if (p === "/api/cleanup/trash") return json(await mailTool(env, call, account, "trashMessages", { ids: (Array.isArray(b.ids) ? b.ids : []).map(String).slice(0, 1000) }));
   if (p === "/api/cleanup/restore") return json(await mailTool(env, call, account, "restoreMessages", { undo: b.undo }));
-  if (p === "/api/cleanup/scan") return json(await mailTool(env, call, account, "scanSenders", { cursor: b.cursor || undefined }));
+  if (p === "/api/cleanup/scan") return json(await mailTool(env, call, account, "scanSenders", Array.isArray(b.ids) ? { ids: b.ids.map(String).slice(0, 25) } : { cursor: b.cursor || undefined }));
   if (p === "/api/cleanup/unsubscribe") {
     const addr = String(b.addr || "").trim().toLowerCase();
     if (!addr) return json({ ok: false, error: "which sender?" }, 400);

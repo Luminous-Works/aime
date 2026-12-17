@@ -12,7 +12,8 @@ export const CLEANUP_VIEW =
 export const CLEANUP_CSS = String.raw`
 /* ---- clean up (src/cleanup-view.js) ---- */
 .cltop{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:14px}.cltop select{width:auto;min-width:240px;margin:0}
-.clsay{color:var(--text)}.clbar{height:10px;border-radius:6px;background:var(--greend);overflow:hidden;margin-bottom:16px}.clbar i{display:block;height:100%;width:0;background:var(--green);transition:width .3s}
+.clwork{display:flex;flex-direction:column;gap:6px;padding:20px 22px}.clwork b{font:700 28px var(--head);color:var(--text)}.clwork span{color:var(--text);font-size:17px}.clwork span:empty{display:none}
+.clsay{color:var(--text)}.clbar{height:16px;border-radius:6px;background:var(--greend);overflow:hidden;margin-bottom:16px}.clbar i{display:block;height:100%;width:0;background:var(--green);transition:width .3s}
 .cltell{padding:18px 20px;margin:0 0 16px}.cltell label{display:block;margin:0 0 8px;font:700 20px var(--head);color:var(--text)}.cltell textarea{width:100%;box-sizing:border-box;min-height:74px;font:17px/1.45 var(--body);resize:vertical}
 .cltell .act{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px}
 .clfilter{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}.clfilter input{flex:1 1 200px;margin:0}
@@ -55,28 +56,65 @@ function loadCleanup(){
     else if(!CL.rows.length&&!CL.busy) document.getElementById('clBody').innerHTML='<div class="card note">AIME reads only who wrote and the subject. Nothing changes until you say so.</div>';
   }).catch(function(){clSay('Could not read your inboxes.')});
 }
+// "62%, about 2 minutes left", from how it has gone so far.
+function clLeft(part,since){
+  var s=(Date.now()-since)/1000,left=part>0.02&&s>4?s*(1-part)/part:0;
+  return Math.floor(part*100)+'%'+(!left?'':left<50?', less than a minute left':left<90?', about a minute left':', about '+Math.round(left/60)+' minutes left');
+}
+// One question to the mail server. A busy one gets time, and the person is told.
+function clAsk(body,alive,tries){
+  return amPost('/api/cleanup/scan',body).catch(function(){return {ok:false,busy:true,error:'AIME did not answer. Is it still running?'}}).then(function(r){
+    if(r&&r.ok) return r;
+    if(!alive()||(r&&r.signin)||!(r&&(r.busy||/timeout|rate|quota|too long/i.test(r.error)))||(tries||0)>=6) throw r||{};
+    var n=15;return new Promise(function(go){(function tick(){if(!alive()||!n) return go();clSay('The mail server asked AIME to wait. Going on in '+n+' seconds.');n--;setTimeout(tick,1000)})()}).then(function(){if(!alive()) throw {stopped:true};return clAsk(body,alive,(tries||0)+1)});
+  });
+}
 document.getElementById('clGo').onclick=function(){
   var go=this;
-  if(CL.busy==='scan'){CL.run++;return}
+  if(CL.busy==='scan'){CL.run++;go.textContent='Stopping...';return}
   if(CL.busy) return;
-  var run=++CL.run,by={},seen=0,total=0,slow=0;
-  CL.acct=document.getElementById('clAcct').value;CL.rows=[];CL.on={};CL.busy='scan';CL.undo=[];go.textContent='Stop here';
-  document.getElementById('clBody').innerHTML='';document.getElementById('clDone').innerHTML='';clSay('Opening the inbox...');clBar(0);
-  var end=function(text){CL.busy=false;go.textContent='Look again';clBar(null);CL.rows=Object.keys(by).map(function(k){return by[k]}).sort(function(a,b){return b.count-a.count});if(text!=null)clSay(text);if(CL.rows.length)clPaint()};
-  var step=function(cursor){
-    amPost('/api/cleanup/scan',{account:CL.acct,cursor:cursor}).then(function(r){
-      if(!r||!r.ok){
-        // A busy mail server gets time, twice, before anyone is told.
-        if(cursor&&slow++<2){clSay('The mail server asked for a moment...');setTimeout(function(){step(cursor)},20000);return}
-        end(null);clTrouble(r,document.getElementById('clSay'));return;
-      }
-      total=r.total||total;seen+=r.seen;
-      (r.rows||[]).forEach(function(x){var o=by[x.addr];if(!o){by[x.addr]=x;return}o.count+=x.count;o.ids=o.ids.concat(x.ids);if(!o.name)o.name=x.name;if(!o.out.web&&!o.out.mail)o.out=x.out});
-      clSay(clNum(seen)+(total?' of '+clNum(total):'')+' messages, '+clNum(Object.keys(by).length)+' senders');clBar(total?seen/total:.5);
-      if(r.next&&run===CL.run) step(r.next);else end();
-    }).catch(function(){if(cursor&&slow++<2){setTimeout(function(){step(cursor)},8000);return}end('The mail server stopped answering. This is what AIME found so far.')});
+  var run=++CL.run,by={},t0=Date.now(),total=0,done=0,alive=function(){return run===CL.run};
+  CL.acct=document.getElementById('clAcct').value;CL.rows=[];CL.on={};CL.busy='scan';CL.undo=[];go.textContent='Stop, show what you have';
+  var body=document.getElementById('clBody');document.getElementById('clDone').innerHTML='';
+  body.innerHTML='<div class="card clwork"><b id="clPct">Opening the inbox...</b><span id="clSoFar"></span><span id="clTop"></span></div>';clSay('');clBar(0);
+  var pct=document.getElementById('clPct'),so=document.getElementById('clSoFar'),top=document.getElementById('clTop');
+  var add=function(x,ids){var o=by[x.addr];if(!o){o=by[x.addr]=Object.assign({},x,{ids:[],count:0})}o.ids=o.ids.concat(ids);o.count=o.ids.length;if(!o.name)o.name=x.name;if(!o.out.web&&!o.out.mail)o.out=x.out;done+=ids.length};
+  var list=function(){return Object.keys(by).map(function(k){return by[k]}).sort(function(a,b){return b.count-a.count})};
+  var show=function(){var l=list();clBar(done/total);pct.textContent=clLeft(done/total,t0);so.textContent=clNum(done)+' of '+clNum(total)+' messages, '+clNum(l.length)+' senders';top.textContent=l.length?'Most so far: '+l.slice(0,5).map(function(r){return (r.name||r.addr)+' '+clNum(r.count)}).join(', '):'';clSay('')};
+  var end=function(why){
+    CL.busy=false;clBar(null);CL.rows=list();
+    if(CL.rows.length){go.textContent='Look again';clPaint();if(why&&!why.stopped)clSay('It stopped at '+clNum(done)+' of '+clNum(total)+' messages. You can work with these, or look again later.');return}
+    go.textContent='Try again';body.innerHTML='<div class="card note"></div>';clTrouble(why&&why.error?why:{error:why&&why.stopped?'Stopped.':'This inbox is empty.'},body.firstChild);
   };
-  step('');
+  // Gmail: every id first, which is quick. Then a few at a time: who sent these, and
+  // what else is from them? Strike all of that off, and pick again from what is left.
+  var pick=function(left){
+    if(!alive()) return end({stopped:true});
+    var ids=Object.keys(left);if(!ids.length) return end();
+    var n=Math.min(Object.keys(by).length<30?10:22,ids.length),ask=[],at=Date.now();
+    while(ask.length<n){var k=ids.splice(Math.floor(Math.random()*ids.length),1)[0];ask.push(k)}
+    clAsk({account:CL.acct,ids:ask},alive).then(function(r){
+      (r.rows||[]).forEach(function(x){var mine=x.ids.filter(function(i){return left[i]});mine.forEach(function(i){delete left[i]});if(mine.length)add(x,mine)});
+      // A letter asked about three times with no sender to show for it is set aside.
+      ask.forEach(function(i){if(left[i]&&++left[i]>3){delete left[i];done++}});
+      show();
+      // Just under what Google allows a minute, so it never has to say stop.
+      setTimeout(function(){pick(left)},Math.max(0,(r.cost||0)*11.5-(Date.now()-at)));
+    }).catch(end);
+  };
+  var step=function(cursor,left){
+    if(!alive()) return end({stopped:true});
+    clAsk({account:CL.acct,cursor:cursor},alive).then(function(r){
+      if(r.ids){
+        r.ids.forEach(function(i){left[i]=1});total=Object.keys(left).length;pct.textContent='Counting: '+clNum(total)+' messages';
+        if(r.next) return step(r.next,left);
+        t0=Date.now();return pick(left);
+      }
+      total=r.total||total;(r.rows||[]).forEach(function(x){add(x,x.ids)});done+=Math.max(0,r.seen-(r.rows||[]).reduce(function(s,x){return s+x.ids.length},0));show();
+      if(r.next) step(r.next,left);else end();
+    }).catch(end);
+  };
+  step('',{});
 };
 function clNews(r){return !!(r.out&&(r.out.web||r.out.mail))}
 function clShown(){var f=CL.find.toLowerCase();return CL.rows.filter(function(r){return (CL.tab==='all'||clNews(r))&&(!f||(r.name+' '+r.addr+' '+r.subjects.join(' ')).toLowerCase().indexOf(f)>=0)})}
@@ -135,15 +173,15 @@ function clRun(){
   var p=clPicked();if(!p.length||CL.busy) return;
   var acct=CL.acct,old=document.getElementById('clOld').checked,block=document.getElementById('clBlock').checked,done=document.getElementById('clDone');
   var ids=old?p.reduce(function(a,r){return a.concat(r.ids)},[]):[],tally={done:0,asked:0,page:[],none:0,fail:0};
-  CL.busy='run';clSum();done.innerHTML='';clBar(0);clSay('Starting...');
+  var t1=Date.now();CL.busy='run';clSum();done.innerHTML='';clBar(0);clSay('Starting...');
   // The old mail first: if AIME may not delete yet, better to hear it before anyone is unsubscribed.
-  var first=ids.length?clTrash(acct,ids,function(n){clSay('Moved '+clNum(n)+' of '+clNum(ids.length)+' to Trash');clBar(n/ids.length/2)}):Promise.resolve({ok:true,moved:0,undo:[]});
+  var first=ids.length?clTrash(acct,ids,function(n){clSay('Moved '+clNum(n)+' of '+clNum(ids.length)+' to Trash. '+clLeft(n/ids.length,t1));clBar(n/ids.length)}):Promise.resolve({ok:true,moved:0,undo:[]});
   first.then(function(t){
     if(!t.ok){CL.busy=false;clBar(null);clSum();clTrouble(t,document.getElementById('clSay'));return}
-    CL.undo=t.undo;
+    CL.undo=t.undo;var t2=Date.now();
     var i=0,n=0,next=function(){
       var r=p[i++];if(!r) return Promise.resolve();
-      return amPost('/api/cleanup/unsubscribe',{account:acct,addr:r.addr,name:r.name,out:r.out,block:block}).then(function(x){if(!x||!x.ok)tally.fail++;else if(x.how==='page')tally.page.push({name:r.name||r.addr,url:x.url});else tally[x.how]++},function(){tally.fail++}).then(function(){n++;clSay('Unsubscribed from '+n+' of '+p.length);clBar(.5+n/p.length/2);return next()});
+      return amPost('/api/cleanup/unsubscribe',{account:acct,addr:r.addr,name:r.name,out:r.out,block:block}).then(function(x){if(!x||!x.ok)tally.fail++;else if(x.how==='page')tally.page.push({name:r.name||r.addr,url:x.url});else tally[x.how]++},function(){tally.fail++}).then(function(){n++;clSay('Unsubscribed from '+n+' of '+p.length+'. '+clLeft(n/p.length,t2));clBar(n/p.length);return next()});
     };
     return Promise.all([next(),next(),next(),next()]).then(function(){
       CL.busy=false;clBar(null);
