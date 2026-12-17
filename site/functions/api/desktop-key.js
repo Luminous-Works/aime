@@ -25,13 +25,13 @@ export async function onRequestPost({ request, env }) {
   const seen = await env.DB.prepare("SELECT n FROM desktop_tries WHERE email = ? AND hour = ?").bind(email, hour).first();
   if (seen && seen.n >= MAX_FAILS) return reply({ error: "Too many tries. Wait an hour and try again." }, 429);
 
-  const c = await env.DB.prepare("SELECT password_hash, salt, rounds, paid_plan, ended_at, site_key FROM customers WHERE email = ?").bind(email).first();
+  const c = await env.DB.prepare("SELECT password_hash, salt, rounds, paid_plan, ended_at, free_until, site_key FROM customers WHERE email = ?").bind(email).first();
   const good = c && (await hashPassword(password, c.salt, c.rounds || ROUNDS)) === c.password_hash;
   if (!good) {
     await env.DB.prepare("INSERT INTO desktop_tries (email, hour, n) VALUES (?, ?, 1) ON CONFLICT(email, hour) DO UPDATE SET n = n + 1").bind(email, hour).run();
     return reply({ error: "That email and password do not match. Use the ones from the AIME website." }, 401);
   }
-  if (!c.paid_plan || c.ended_at) return reply({ error: "Your plan is not active yet. Finish the $10 sign-up on the AIME website first." }, 402);
+  if (!c.paid_plan || c.ended_at || (c.free_until && c.free_until <= new Date().toISOString())) return reply({ error: "Your plan is not active yet. Finish the $10 sign-up, or use a code, on the AIME website first." }, 402);
   // Made here, the first time, so the desktop app never waits on anything else. The hosted
   // AIME setup keeps a key that is already there.
   let key = c.site_key;

@@ -6,7 +6,7 @@
 //
 // It answers only for a customer with a paid plan, keeps a monthly count, and stores
 // no message text: only how many calls were made.
-import { json, ensureCustomers } from "../_lib/customers.js";
+import { json, ensureCustomers, ACTIVE_SQL } from "../_lib/customers.js";
 
 export const BRAIN_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 export const BRAIN_PER_MONTH = 3000;
@@ -17,7 +17,7 @@ export async function onRequestPost({ request, env }) {
   const key = (/^Bearer\s+([0-9a-f]{64})$/.exec(request.headers.get("authorization") || "") || [])[1];
   if (!key) return json({ error: "Missing key." }, 401);
   await ensureCustomers(env.DB);
-  const c = await env.DB.prepare("SELECT id FROM customers WHERE site_key = ? AND paid_plan IS NOT NULL AND ended_at IS NULL").bind(key).first();
+  const c = await env.DB.prepare("SELECT id FROM customers WHERE site_key = ? AND " + ACTIVE_SQL).bind(key, new Date().toISOString()).first();
   if (!c) return json({ error: "That key is not an active AIME plan." }, 401);
 
   const raw = await request.text();

@@ -9,6 +9,7 @@ const COLUMNS = {
   handle: "TEXT", // the AIME address they picked: <handle>@agents...
   paid_plan: "TEXT", // what a payment processor says they bought; NULL until it does
   paid_at: "TEXT",
+  free_until: "TEXT", // set by a redeem code: the free month ends then, unless a real payment replaces it
   ended_at: "TEXT", // the subscription stopped
   ready_at: "TEXT", // their AIME is set up
   url: "TEXT", // where their AIME is
@@ -86,7 +87,7 @@ export async function markPaid(db, { customer, email, processorCustomer, plan })
   const row = await findCustomer(db, { customer, email, processorCustomer });
   if (!row) return 0;
   const bought = plan || row.paid_plan || row.plan || "personal";
-  await db.prepare("UPDATE customers SET paid_plan = ?, plan = ?, paid_at = COALESCE(paid_at, ?), ended_at = NULL, stripe_customer = COALESCE(?, stripe_customer) WHERE id = ?")
+  await db.prepare("UPDATE customers SET paid_plan = ?, plan = ?, paid_at = COALESCE(paid_at, ?), ended_at = NULL, free_until = NULL, stripe_customer = COALESCE(?, stripe_customer) WHERE id = ?")
     .bind(bought, bought, new Date().toISOString(), processorCustomer || null, row.id).run();
   return 1;
 }
@@ -111,4 +112,14 @@ export async function addPack(db, { payment, customer, value, currency }) {
   if (!row) return 0;
   const r = await db.prepare("INSERT OR IGNORE INTO topups (id, customer, replies, at) VALUES (?, ?, ?, ?)").bind(payment, customer, PACK.replies, new Date().toISOString()).run();
   return (r.meta && r.meta.changes) || 0;
+}
+
+/** A plan in force: paid or redeemed, not ended, and a free month not run out. Bind the time as ?. */
+export const ACTIVE_SQL = "paid_plan IS NOT NULL AND ended_at IS NULL AND (free_until IS NULL OR free_until > ?)";
+
+/** A redeem code is kept as its SHA-256, so a copy of the database holds no usable codes. */
+export async function codeHash(code) {
+  const clean = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("aime-code:" + clean));
+  return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
