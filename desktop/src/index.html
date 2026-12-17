@@ -308,6 +308,9 @@
     $('view-settings').classList.add('hidden');
     $('view-getstarted').classList.remove('hidden');
     $('markSub').textContent = '· GET STARTED';
+    // A new sign-in finds its own AIME: an old saved address must not be kept.
+    $('on-url').value = '';
+    $('on-password').value = '';
     step('step-signin');
   };
 
