@@ -6,6 +6,7 @@
 //   node scripts/new-customer.mjs --list     only show who is waiting, who is live, who stopped
 //   node scripts/new-customer.mjs --watch    keep looking, once a minute
 //   node scripts/new-customer.mjs --update   put today's code on every customer's AIME
+//   node scripts/new-customer.mjs --gift ada  set up ada's AIME free: they signed up, nobody pays
 //   node scripts/new-customer.mjs --stop ada turn off ada's address (their data is kept)
 //
 // Uses wrangler's own sign-in (npx wrangler login). Safe to run again: each step
@@ -196,6 +197,18 @@ async function main(args) {
     if (!ids.length) throw new Error("Could not read the rule's id. Turn it off in Cloudflare: Email Routing > Routing rules > " + addressOf(handle));
     console.log("Delete this rule to stop " + addressOf(handle) + " (their data stays):\n   npx wrangler email routing rules delete " + SETTINGS.zone + " " + ids.at(-1)[0] + "\nCheck it names the right address first:\n\n" + stdout);
     return;
+  }
+  if (args[0] === "--gift") {
+    const handle = String(args[1] || "");
+    if (!okHandle(handle)) throw new Error("Say whose AIME is free: --gift ada");
+    const found = sql(`SELECT id, email, paid_plan FROM customers WHERE handle = '${handle}'`)[0];
+    if (!found) throw new Error("Nobody has signed up for " + addressOf(handle) + " yet. Fill in the form on the website first; stop at PayPal.");
+    if (found.paid_plan) console.log(addressOf(handle) + " already has a plan.");
+    else {
+      sql(`UPDATE customers SET paid_plan = 'personal', paid_at = '${new Date().toISOString()}' WHERE id = '${found.id}' AND paid_plan IS NULL`);
+      sql(`INSERT OR IGNORE INTO payments (id, type, customer, email, at) VALUES ('gift-${found.id}', 'GIFT', '${found.id}', NULL, '${new Date().toISOString()}')`);
+      console.log(addressOf(handle) + " is free, for " + found.email);
+    }
   }
   if (args.includes("--update")) {
     for (const c of customers().filter((x) => x.ready_at && !x.ended_at)) { console.log("\n" + c.handle); await setUp(c, { letter: false }); }
