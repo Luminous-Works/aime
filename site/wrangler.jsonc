@@ -17,6 +17,8 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "aime", "database_id": "6d6b307e-947a-40b3-9101-860a28cc8776" }
   ],
+  // The hosted brain (/api/brain) runs on Workers AI.
+  "ai": { "binding": "AI" },
   "vars": {
     "PAYPAL_ENV": "live",
     "PAYPAL_CLIENT_ID": "BAAjfPW9cdl2eVzXUf4UGWEjkq4C3YiDviyMuAYNV-knKIZ9zmJfUGMEmmhSG_n6VGfpcA-4-FN6Pxk148",

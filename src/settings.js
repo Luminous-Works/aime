@@ -23,6 +23,7 @@ export const SETTING_KEYS = ["agents", "provider", "llm_url", "llm_model", "llm_
 
 // Model providers a customer can pick from in Settings. "custom" takes any URL.
 export const PROVIDERS = [
+  { id: "aime", name: "AIME brain (included with your plan)", url: "https://aime-site-bxe.pages.dev/api/brain", model: "aime-brain" },
   { id: "subq", name: "SubQ", url: "https://api.subq.ai/v1/chat/completions", model: "subq-savant-1.4" },
   { id: "huggingface", name: "Hugging Face Inference Endpoint", url: "https://<your-endpoint>.endpoints.huggingface.cloud/v1/chat/completions", model: "<model name>" },
   { id: "openrouter", name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", model: "anthropic/claude-sonnet-4" },
