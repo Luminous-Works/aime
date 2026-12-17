@@ -177,13 +177,19 @@ export function createMail({ accounts, save, key, imapOptions = {}, mxOf, hosted
       const uid = uidOf(id);
       const m = await c.fetchOne(uid, { uid: true, envelope: true, source: { start: 0, maxLength: 12 * 1024 * 1024 } }, { uid: true });
       if (!m) return { ok: false, error: "That message is not in the inbox any more." };
-      const p = await simpleParser(m.source, { skipImageLinks: true });
+      const p = await simpleParser(m.source, { skipImageLinks: false });
       // Opened is read, here and on every other device, as in any mail app.
       await c.messageFlagsAdd(uid, ["\\Seen"], { uid: true }).catch(() => {});
+      // Pictures inside the letter are already in its HTML as data (simpleParser puts them
+      // there); photos sent along are shown under it, up to a few megabytes.
+      let left = 3500000;
+      const isPic = (x) => /^image\/(png|jpe?g|gif|webp)$/i.test(x.contentType) && !x.related;
+      const pictures = p.attachments.filter(isPic).slice(0, 8).filter((x) => (left -= x.size * 1.4) > 0);
       return {
+        html: p.html ? String(p.html).slice(0, 5000000) : "", pictures: pictures.map((x) => ({ name: x.filename || "", url: "data:" + x.contentType.toLowerCase() + ";base64," + x.content.toString("base64") })),
         ok: true, id: uid, messageId: p.messageId || "", subject: p.subject || "(no subject)", from: person(m.envelope.from), reply_to: person(m.envelope.replyTo), to: person(m.envelope.to),
         at: p.date ? p.date.toISOString() : "", body: (p.text || "(This message has no text.)").slice(0, 100000),
-        attachments: p.attachments.filter((x) => !x.related).map((x) => ({ name: x.filename || "file", size: x.size })),
+        attachments: p.attachments.filter((x) => !x.related && !pictures.includes(x)).map((x) => ({ name: x.filename || "file", size: x.size })),
       };
     }),
     // One stretch of the inbox, newest first: who wrote, how often, and how to make

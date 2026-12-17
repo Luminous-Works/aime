@@ -14,7 +14,7 @@ import { connector } from "./connectors-catalog.js";
 import { askHub } from "./mailhub.js";
 
 export const MCP_PROTOCOL_VERSION = "2025-06-18";
-export const MCP_MAX_BODY = 512 * 1024; // a tool result bigger than this is a bug, not a reply
+export const MCP_MAX_BODY = 6 * 1024 * 1024; // a letter with its pictures; bigger than this is a bug
 export const MCP_TIMEOUT_MS = 20000;
 
 const json = (o, s = 200) =>

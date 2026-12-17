@@ -1,6 +1,7 @@
 // AIME Chat: one raucous room where Tony and the crew talk in real time.
 // Agents post with their own key (user name = agent name); Tony posts with the dashboard password.
 // Nobody is made to speak: AIME answers only Tony or an @aime mention; the other agents decide for themselves.
+import { keepMedia, serveMedia, MEDIA_MAX } from "./chat-media.js";
 import { AGENTS } from "./mailbox.js";
 import { listFacts, renderFacts } from "./memory.js";
 import { mayReply } from "./plan.js";
@@ -163,6 +164,18 @@ export async function serveChat(request, env, url, who, ctx, agents = AGENTS) {
     const present = (pres || []).map((r) => ({ name: r.name, seen: r.seen, online: now - Date.parse(r.seen) < ONLINE_MS }));
     present.push({ name: "aime", seen: new Date().toISOString(), online: true });
     return json({ messages: rows, presence: present, me });
+  }
+
+  const media = /^\/api\/chat\/media\/(\d+)$/.exec(p);
+  if (media && request.method === "GET") return serveMedia(db, media[1], request.headers.get("range"));
+  if (p === "/api/chat/media" && request.method === "POST") {
+    if (me !== handle) return json({ ok: false, error: "Only the owner sends files." }, 403);
+    if (Number(request.headers.get("content-length")) > MEDIA_MAX) return json({ ok: false, error: "That file is over 15 MB." }, 413);
+    const kept = await keepMedia(db, { author: me, name: url.searchParams.get("name"), type: request.headers.get("content-type"), bytes: new Uint8Array(await request.arrayBuffer()) });
+    if (!kept.ok) return json(kept, 400);
+    await touch(db, me);
+    await putChat(db, me, kept.marker);
+    return json(kept);
   }
 
   if (p === "/api/chat/post" && request.method === "POST") {

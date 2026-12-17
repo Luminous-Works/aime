@@ -54,3 +54,14 @@ test("the page carries it once and still parses", () => {
   for (const x of ['data-v="cleanup"', 'id="v-cleanup"', CLEANUP_SCRIPT.trim(), CLEANUP_CSS.trim()]) assert.equal(html.split(x).length, 2, x.slice(0, 40));
   assert.doesNotThrow(() => new Function(html.slice(html.indexOf("<script>") + 8, html.indexOf("</script>"))));
 });
+test("chat keeps pictures and sound whole, and nothing else", async () => {
+  const { DatabaseSync } = await import("node:sqlite"); const { keepMedia, serveMedia } = await import("../src/chat-media.js");
+  const raw = new DatabaseSync(":memory:"), st = (q, a = []) => ({ bind: (...x) => st(q, x), run: async () => raw.prepare(q).run(...a), all: async () => ({ results: raw.prepare(q).all(...a) }), first: async () => raw.prepare(q).get(...a) || null }), db = { prepare: (q) => st(q) };
+  const bytes = new Uint8Array(1500001).map((_, i) => i % 251);
+  const k = await keepMedia(db, { author: "a", name: 'so[n]g "1".mp3', type: "audio/mpeg", bytes });
+  assert.equal(k.marker, "[[media 1 audio song 1.mp3]]");
+  assert.deepEqual(new Uint8Array(await (await serveMedia(db, 1)).arrayBuffer()), bytes);
+  const part = await serveMedia(db, 1, "bytes=599990-600009"); assert.equal(part.status, 206); assert.deepEqual(new Uint8Array(await part.arrayBuffer()), bytes.slice(599990, 600010));
+  for (const type of ["image/svg+xml", "text/html", "constructor", ""]) assert.equal((await keepMedia(db, { author: "a", name: "x", type, bytes })).ok, false, type);
+  assert.equal((await serveMedia(db, 9)).status, 404);
+});
