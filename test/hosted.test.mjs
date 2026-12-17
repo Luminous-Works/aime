@@ -149,8 +149,8 @@ test("a hosted AIME is the customer's: their name, their address, none of our cr
   assert.match(welcomeLetter(c, "https://x.workers.dev"), /Hi Ada,[\s\S]*ada@agents/);
   // The letter tells a first-timer exactly what the app will ask for, in the app's words.
   const letter = welcomeLetter(c, "https://x.workers.dev");
-  assert.match(letter, /Your AIME address:\s+https:\/\/x\.workers\.dev\n/);
-  assert.match(letter, /Password:\s+the one you chose on the website/);
+  assert.match(letter, /sign in with the email and password you made on the website/);
+  assert.doesNotMatch(letter, /server|AIME address:/i);
 });
 test("one person's letters never reach another's reply", async () => {
   const DB = d1();

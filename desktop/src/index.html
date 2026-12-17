@@ -30,6 +30,8 @@
   button.primary:hover { filter:brightness(1.1); }
   button:disabled { opacity:.5; cursor:default; }
   .pw { display:flex; gap:6px; }
+  .adv { margin-top:12px; font-size:13px; opacity:.75; }
+  .adv summary { cursor:pointer; }
   .pw input { flex:1; }
   .pw button { padding:0 10px; font-size:11px; border-color:var(--line); color:var(--dim); }
   .pw button:hover { border-color:var(--green); color:var(--green); background:transparent; }
@@ -87,17 +89,17 @@
 
   <div class="welcome hidden" id="step-signin">
     <div class="big">Sign in to <b>AIME</b></div>
-    <div class="sub" id="signinLead">Paste the address from your welcome letter, then type the password you chose on the AIME website.</div>
+    <div class="sub" id="signinLead">Type the email and password you made on the AIME website. That is all.</div>
     <div class="found card" id="foundLocal" style="display:none">
       <div class="state"><span class="dot ok"></span><div><div class="name">AIME on this computer</div><div class="ver" id="foundUrl"></div></div></div>
       <button class="primary" id="useLocal">Use it</button>
     </div>
     <div class="form" id="signinForm">
-      <div><label for="on-url">Your AIME address</label><input id="on-url" placeholder="Paste it from your welcome letter" autocomplete="off" spellcheck="false"></div>
-      <div class="row">
-        <div><label for="on-username">Your email</label><input id="on-username" placeholder="any name works" autocomplete="username" spellcheck="false"></div>
-        <div><label for="on-password">Password</label><div class="pw"><input id="on-password" type="password" autocomplete="current-password"><button type="button" id="on-reveal" aria-label="Show password" aria-pressed="false">Show</button></div></div>
-      </div>
+      <div><label for="on-username">Your email</label><input id="on-username" placeholder="The email you signed up with" autocomplete="username" spellcheck="false"></div>
+      <div><label for="on-password">Your password</label><div class="pw"><input id="on-password" type="password" autocomplete="current-password"><button type="button" id="on-reveal" aria-label="Show password" aria-pressed="false">Show</button></div></div>
+      <details class="adv"><summary>Advanced (most people never need this)</summary>
+        <div><label for="on-url">AIME address</label><input id="on-url" placeholder="Leave empty. We find it for you." autocomplete="off" spellcheck="false"></div>
+      </details>
     </div>
     <div id="status"></div>
     <div class="btns">
@@ -150,6 +152,7 @@
 </section>
 
 <script>
+  const SITE = 'https://aime-site-bxe.pages.dev';
   const T = window.__TAURI__;
   const invoke = T ? T.core.invoke : async () => { throw new Error('This window runs inside AIME Desktop only.'); };
   const $ = (id) => document.getElementById(id);
@@ -191,7 +194,7 @@
       if ($('connLine')) $('connLine').textContent = 'Signed in as ' + (saved.username || 'owner') + '.';
       $('setstatus').className = 'ok';
     }
-    $('on-url').value = saved.url || (localSignIn && localSignIn.url) || 'http://127.0.0.1:7928';
+    $('on-url').value = saved.url || '';
     try {
       const p = await invoke('get_prefs');
       $('launch').checked = !!p.launch_at_startup;
@@ -215,7 +218,7 @@
     }
     $('signinLead').textContent = localSignIn
       ? 'AIME on this computer is ready: use it, or sign in to another AIME.'
-      : 'Paste the address from your welcome letter (the "Sign in here" line is fine as it is), then your password.';
+      : 'Type the email and password you made on the AIME website. That is all.';
   };
   let useLocal = false;
   $('useLocal').onclick = () => {
@@ -227,11 +230,22 @@
   $('signin').onclick = async () => {
     const btn = $('signin');
     btn.disabled = true;
-    const details = useLocal && localSignIn
+    let details = useLocal && localSignIn
       ? localSignIn
       : { url: $('on-url').value, username: $('on-username').value, password: $('on-password').value };
-    setStatus('Signing in to ' + details.url + '...');
+    setStatus('Signing in...');
     try {
+      // Nobody types an address: the website knows where this person's AIME lives.
+      if (!useLocal && !details.url.trim()) {
+        let f, j = {};
+        try {
+          f = await fetch(SITE + '/api/find', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: details.username, password: details.password }) });
+          j = await f.json().catch(() => ({}));
+        } catch (e) { throw new Error('I could not reach the AIME website. Check that this computer is online and try again.'); }
+        if (!f.ok || !j.url) throw new Error(j.error || 'Something went wrong. Try again, or write to owner@luminousworksllc.com.');
+        details = { url: j.url, username: details.username, password: details.password };
+        $('on-url').value = j.url;
+      }
       const r = await invoke('save_settings', { server: details });
       setStatus('Signed in. ' + r.unread + ' unread.', 'ok');
       step('step-mail');
