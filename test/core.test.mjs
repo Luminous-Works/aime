@@ -118,7 +118,7 @@ test("composeReply uses the brain, or falls back honestly", async () => {
     brain: async (messages) => {
       const joined = JSON.stringify(messages);
       assert.ok(joined.includes("system"));
-      assert.ok(joined.includes("Latest message: ping"));
+      assert.match(joined, /<<<LETTER\\nping\\nLETTER>>>/);
       assert.ok(joined.includes("[Them] ping"));
       return "  pong  ";
     },
