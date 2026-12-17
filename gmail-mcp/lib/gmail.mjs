@@ -148,20 +148,41 @@ async function relabel(token, ids, add, remove) {
 export const trashMessages = (token, { ids }) => relabel(token, ids, ["TRASH"], ["INBOX"]);
 export const restoreMessages = (token, { undo }) => relabel(token, undo && undo.ids, ["INBOX"], ["TRASH"]);
 
+// What a letter looks like: its HTML, the pictures inside it (put in place as data,
+// so nothing is fetched to show them), photos sent along, and the other files' names.
+const PICTURE = /^image\/(png|jpe?g|gif|webp)$/i;
+const ROOM = 3500000; // of base64, for one letter
+
 export async function readMessage(token, { id }) {
   const r = await call(token, "/messages/" + encodeURIComponent(id) + "?format=full");
   if (!r.ok) return r;
-  const m = r.data;
-  const bodyOf = (p) => {
-    if (!p) return "";
-    if (p.mimeType === "text/plain" && p.body && p.body.data) return unb64url(p.body.data);
-    for (const part of p.parts || []) {
-      const t = bodyOf(part);
-      if (t) return t;
+  const m = r.data, seen = { plain: "", html: "", files: [] };
+  (function walk(p) {
+    if (!p) return;
+    const b = p.body || {};
+    if (p.filename || b.attachmentId) seen.files.push({ name: p.filename || "", type: p.mimeType || "", size: b.size || 0, at: b.attachmentId || "", data: b.data || "", cid: (((p.headers || []).find((h) => /^content-id$/i.test(h.name)) || {}).value || "").replace(/^\s*<|>\s*$/g, "") });
+    else if (p.mimeType === "text/plain" && b.data && !seen.plain) seen.plain = unb64url(b.data);
+    else if (p.mimeType === "text/html" && b.data && !seen.html) seen.html = unb64url(b.data);
+    for (const x of p.parts || []) walk(x);
+  })(m.payload);
+  let html = seen.html, left = ROOM;
+  const pictures = [], attachments = [];
+  for (const f of seen.files) {
+    const inside = f.cid && html.includes("cid:" + f.cid);
+    if (PICTURE.test(f.type) && f.size * 1.4 < left && (inside || pictures.length < 8)) {
+      const got = f.data ? { ok: true, data: { data: f.data } } : await call(token, "/messages/" + encodeURIComponent(id) + "/attachments/" + encodeURIComponent(f.at));
+      if (got.ok && got.data.data) {
+        const url = "data:" + f.type.toLowerCase() + ";base64," + got.data.data.replace(/-/g, "+").replace(/_/g, "/");
+        left -= url.length;
+        if (inside) html = html.split("cid:" + f.cid).join(url); else pictures.push({ name: f.name, url });
+        continue;
+      }
     }
-    return "";
-  };
-  return { ok: true, message: { ...row(m), body: bodyOf(m.payload) || m.snippet || "" } };
+    if (f.name) attachments.push({ name: f.name, size: f.size });
+  }
+  // Opened is read, here and in Gmail. No matter if it may not be marked.
+  if ((m.labelIds || []).includes("UNREAD")) await call(token, "/messages/" + encodeURIComponent(id) + "/modify", { method: "POST", body: JSON.stringify({ removeLabelIds: ["UNREAD"] }) }).catch(() => {});
+  return { ok: true, message: { ...row(m), body: seen.plain || m.snippet || "", html: html.slice(0, 5000000), pictures, attachments } };
 }
 
 export async function sendMessage(token, { to, subject, body, threadId }) {

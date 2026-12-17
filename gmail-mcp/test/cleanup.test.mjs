@@ -43,3 +43,17 @@ test("without the permission, Google's reason comes back", async () => {
   const r = await withFetch(async () => json({ error: { message: "Request had insufficient authentication scopes." } }, 403), () => trashMessages("t", { ids: ["a"] }));
   assert.match(r.error, /insufficient/);
 });
+
+test("a letter comes with its pictures in place, its photos beside it, and is marked read", async () => {
+  const { readMessage } = await import("../lib/gmail.mjs"); let marked = false;
+  const b = (s) => Buffer.from(s).toString("base64url");
+  const r = await withFetch(async (u, i) => {
+    u = String(u);
+    if (u.endsWith("/modify")) { marked = JSON.parse(i.body).removeLabelIds[0] === "UNREAD"; return json({}); }
+    if (u.includes("/attachments/")) return json({ data: "-_8" });
+    return json({ id: "m", labelIds: ["UNREAD"], payload: { headers: [], mimeType: "multipart/mixed", parts: [{ mimeType: "text/html", body: { data: b('<img src="cid:logo@x"> hi') } },
+      { mimeType: "image/png", filename: "logo.png", headers: [{ name: "Content-ID", value: "<logo@x>" }], body: { attachmentId: "A", size: 3 } }, { mimeType: "image/jpeg", filename: "yard.jpg", body: { attachmentId: "B", size: 3 } }, { mimeType: "image/svg+xml", filename: "x.svg", body: { attachmentId: "C", size: 3 } }] } });
+  }, () => readMessage("t", { id: "m" }));
+  assert.equal(r.message.html, '<img src="data:image/png;base64,+/8"> hi');
+  assert.deepEqual(r.message.pictures, [{ name: "yard.jpg", url: "data:image/jpeg;base64,+/8" }]); assert.deepEqual(r.message.attachments, [{ name: "x.svg", size: 3 }]); assert.equal(marked, true);
+});
