@@ -77,7 +77,7 @@
   <p class="sub">Sign up first on the <a href="join.html">Join page</a> (stop before PayPal), then type the same email and password here with your code.</p>
   <form id="redeemForm" novalidate>
     <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="username" placeholder="you@yourdomain.com"></div>
-    <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password"></div>
+    <div class="field"><label for="password">Password</label><div style="position:relative"><input id="password" type="password" autocomplete="current-password" style="padding-right:64px"><button type="button" id="eye" aria-label="Show password" aria-pressed="false" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:inherit;font:inherit;font-size:12px;letter-spacing:.08em;cursor:pointer;opacity:.8">SHOW</button></div></div>
     <div class="field"><label for="code">Your code</label><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AIME-XXXX-XXXX-XXXX"></div>
     <button class="btn" id="go" type="submit">Redeem</button>
   </form>
@@ -87,6 +87,13 @@
 
 <script>
   var $ = function (i) { return document.getElementById(i); };
+  $('eye').addEventListener('click', function () {
+    var show = $('password').type === 'password';
+    $('password').type = show ? 'text' : 'password';
+    this.textContent = show ? 'HIDE' : 'SHOW';
+    this.setAttribute('aria-pressed', String(show));
+    this.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  });
   $('redeemForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var note = $('note'), go = $('go');
