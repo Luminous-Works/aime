@@ -2,6 +2,7 @@
 // this file only wires them to Cloudflare (Email Service in, send_email out).
 import { serveAlerts } from "./alerts.js";
 import { serveCleanup } from "./cleanup.js";
+import { paperArt } from "./paper-art.js";
 import { Agent, routeAgentEmail, routeAgentRequest } from "agents";
 import {
   createCatchAllEmailResolver,
@@ -395,6 +396,11 @@ export default {
       return new Response(renderConsole("", version, ownerOf(env), rosterOf(env)), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
       });
+    }
+    // The drawings behind the paper themes. Nothing private in them.
+    if (url.pathname.startsWith("/art/") && request.method === "GET") {
+      const svg = paperArt(url.pathname.slice(5));
+      return svg ? new Response(svg, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } }) : new Response("not found", { status: 404 });
     }
     if (url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/classic") {
       // The same two ways in the API takes: a basic sign-in, or (from this
