@@ -80,7 +80,7 @@
       <form id="joinForm" novalidate>
         <div class="field"><label for="name">Your name</label><input id="name" autocomplete="name" placeholder="Ada Lovelace"></div>
         <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="you@yourdomain.com"></div>
-        <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="new-password" placeholder="at least 10 characters" aria-describedby="pwHint"><small id="pwHint" style="display:block;color:var(--dim);margin-top:6px">You will sign in to your AIME with this.</small></div>
+        <div class="field"><label for="password">Password</label><div style="position:relative"><input id="password" style="padding-right:64px" type="password" autocomplete="new-password" placeholder="at least 10 characters" aria-describedby="pwHint"><button type="button" id="eye" aria-label="Show password" aria-pressed="false" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:inherit;font:inherit;font-size:12px;letter-spacing:.08em;cursor:pointer;opacity:.8">SHOW</button></div><small id="pwHint" style="display:block;color:var(--dim);margin-top:6px">You will sign in to your AIME with this.</small></div>
         <div class="field"><label for="handle">Your AIME address</label>
           <div class="addr"><input id="handle" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30" placeholder="ada" aria-describedby="handleHint"><span>@agents.luminousworksllc.com</span></div>
           <small id="handleHint">People write to this address and AIME answers. 3 to 30 letters, numbers or dashes.</small></div>
@@ -174,6 +174,18 @@
     } catch (err) { problem(err); }
     $('go').disabled = $('goPaypal').disabled = false;
   });
+</script>
+<script>
+  (function () {
+    var pw = document.getElementById('password'), eye = document.getElementById('eye');
+    eye.addEventListener('click', function () {
+      var show = pw.type === 'password';
+      pw.type = show ? 'text' : 'password';
+      eye.textContent = show ? 'HIDE' : 'SHOW';
+      eye.setAttribute('aria-pressed', String(show));
+      eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    });
+  })();
 </script>
 </body>
 </html>
