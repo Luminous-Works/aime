@@ -22,13 +22,13 @@ function page(env, title, inner, status = 200) {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} · AIME</title>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:grid;place-items:center;padding:32px 20px;background:#020609 radial-gradient(1100px 620px at 75% -10%,#0b1825 0%,transparent 60%);color:#e6eef7;font:18px/1.5 Georgia,serif}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:32px 20px;background:#020609 radial-gradient(1100px 620px at 75% -10%,#0b1825 0%,transparent 60%);color:#e6eef7;font:18px/1.5 Twemoji Country Flags,Georgia,serif}
 main{width:100%;max-width:440px;background:#060d14;border:1px solid rgba(46,204,113,.35);border-radius:14px;padding:34px}
 .mark{font:700 22px "Arial Narrow",Arial,sans-serif;letter-spacing:.16em;color:#2ecc71}
 h1{font:600 36px/1.1 "Arial Narrow",Arial,sans-serif;margin:14px 0 4px}
-p{color:#a9bfce;margin:0 0 18px}.who{font:14px ui-monospace,Consolas,monospace;color:#2ecc71;word-break:break-all}
+p{color:#a9bfce;margin:0 0 18px}.who{font:14px Twemoji Country Flags,ui-monospace,Consolas,monospace;color:#2ecc71;word-break:break-all}
 label{display:block;font:700 13px ui-monospace,Consolas,monospace;letter-spacing:.08em;color:#a9bfce;margin:0 0 6px}
-input{width:100%;font:18px ui-monospace,Consolas,monospace;color:#e6eef7;background:#03080d;border:1px solid rgba(46,204,113,.45);border-radius:8px;padding:13px 14px}
+input{width:100%;font:18px Twemoji Country Flags,ui-monospace,Consolas,monospace;color:#e6eef7;background:#03080d;border:1px solid rgba(46,204,113,.45);border-radius:8px;padding:13px 14px}
 input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #2ecc71;outline-offset:2px}
 button{width:100%;margin-top:16px;padding:14px;border:0;border-radius:8px;background:#2ecc71;color:#03170b;font:700 17px Arial,sans-serif;cursor:pointer}
 button.link{background:none;color:#7fe3a8;text-decoration:underline;padding:8px;font-weight:400;font-size:16px}

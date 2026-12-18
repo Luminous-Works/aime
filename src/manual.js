@@ -195,7 +195,7 @@ export function renderManual() {
 :root{color-scheme:dark;
   --bg:#020609; --bg1:#060d14; --bg2:#0b1825; --line:rgba(46,204,113,.16); --line2:rgba(46,204,113,.35);
   --green:#2ECC71; --gold:#e8b84b; --text:#e6eef7; --dim:#8fa8ba; --muted:#4a6577;
-  --mono:'JetBrains Mono','Courier New',monospace; --head:'Rajdhani','Arial Narrow',sans-serif; --body:'Crimson Text',Georgia,serif;
+  --mono:Twemoji Country Flags,'JetBrains Mono','Courier New',monospace; --head:Twemoji Country Flags,'Rajdhani','Arial Narrow',sans-serif; --body:Twemoji Country Flags,'Crimson Text',Georgia,serif;
 }
 html[data-theme=light]{color-scheme:light;
   --bg:#f6f8f5; --bg1:#ffffff; --bg2:#eaf1ea; --line:rgba(17,110,57,.16); --line2:rgba(17,110,57,.32);

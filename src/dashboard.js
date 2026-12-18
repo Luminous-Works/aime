@@ -74,7 +74,7 @@ export function renderDashboard() {
 <style>
   /* Same palette as Mission Control (src/console.js): deep blue-black, green, gold. */
   :root { --bg:#020609; --bg1:#060d14; --bg2:#0b1825; --panel:#060d14; --line:rgba(46,204,113,.16); --line2:rgba(46,204,113,.35); --tx:#e6eef7; --dim:#8fa8ba; --muted:#4a6577; --hi:#e8b84b; --green:#2ECC71; --bad:#ff4d3d; --ok:#2ECC71;
-    --mono:'JetBrains Mono','Courier New',monospace; --head:'Rajdhani','Arial Narrow',sans-serif; --body:'Crimson Text',Georgia,serif; }
+    --mono:Twemoji Country Flags,'JetBrains Mono','Courier New',monospace; --head:Twemoji Country Flags,'Rajdhani','Arial Narrow',sans-serif; --body:Twemoji Country Flags,'Crimson Text',Georgia,serif; }
   * { box-sizing:border-box; }
   /* Scrollbars in the console's palette, not the browser's default. */
   *{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}

@@ -4,6 +4,7 @@ import { serveAlerts } from "./alerts.js";
 import { serveCleanup } from "./cleanup.js";
 import { paperArt } from "./paper-art.js";
 import { DOCTORBIRD_WEBP } from "./art-doctorbird.js";
+import { FLAGS_WOFF2 } from "./font-flags.js";
 import { Agent, routeAgentEmail, routeAgentRequest } from "agents";
 import {
   createCatchAllEmailResolver,
@@ -407,6 +408,11 @@ export default {
     }
     // The drawings behind the paper themes. Nothing private in them.
     if (url.pathname.startsWith("/art/") && request.method === "GET") {
+      if (url.pathname === "/art/flags.woff2") {
+        // Flag emoji for Windows, which draws them as letters (see font-flags.js).
+        const bytes = Uint8Array.from(atob(FLAGS_WOFF2), (c) => c.charCodeAt(0));
+        return new Response(bytes, { headers: { "content-type": "font/woff2", "cache-control": "public, max-age=604800", "x-content-type-options": "nosniff" } });
+      }
       if (url.pathname === "/art/doctorbird.webp") {
         // The doctor bird is a render, not a drawing: a WebP with a clear background, kept in the code as base64.
         const bytes = Uint8Array.from(atob(DOCTORBIRD_WEBP), (c) => c.charCodeAt(0));

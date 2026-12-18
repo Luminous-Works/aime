@@ -32,7 +32,7 @@ function showLetter(rd,m){
   var f=document.createElement('iframe'),bar=null;f.className='mailframe';f.title='The letter';f.setAttribute('sandbox','allow-same-origin');
   var draw=function(pics){
     var csp="default-src 'none'; style-src 'unsafe-inline'; img-src data:"+(pics?' https: http:':'')+"; font-src 'none'";
-    f.srcdoc='<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="'+csp+'"><meta name="referrer" content="no-referrer"><style>html,body{margin:0;background:#fff;color:#1a1a1a;font:16px/1.5 "Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}body{padding:14px}img{max-width:100%;height:auto}table{max-width:100%}</style>'+Array.prototype.map.call(doc.querySelectorAll('head style'),function(s){return s.outerHTML}).join('')+'</head>'+doc.body.outerHTML+'</html>';
+    f.srcdoc='<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="'+csp+'"><meta name="referrer" content="no-referrer"><style>html,body{margin:0;background:#fff;color:#1a1a1a;font:16px/1.5 Twemoji Country Flags,"Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}body{padding:14px}img{max-width:100%;height:auto}table{max-width:100%}</style>'+Array.prototype.map.call(doc.querySelectorAll('head style'),function(s){return s.outerHTML}).join('')+'</head>'+doc.body.outerHTML+'</html>';
   };
   f.onload=function(){
     var d=f.contentDocument;if(!d||!d.body) return;

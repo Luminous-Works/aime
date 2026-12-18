@@ -52,7 +52,7 @@ html:not(.skin-native) main{background:var(--bg1)}
 ${G}{color-scheme:dark!important;--bg:#1b1650;--bg1:${sheet(0.72)};--bg2:${sheet(0.5)};--line:rgba(255,255,255,.16);--line2:rgba(255,255,255,.36);
   --green:${INK.accent};--greend:rgba(255,255,255,.15);--gold:${INK.gold};--goldd:rgba(255,215,94,.16);--violet:#c9b6ff;--red:${INK.red};--blue:#9ccbff;
   --text:${INK.text};--dim:${INK.dim};--muted:${INK.muted};--glow:transparent;--hl:rgba(255,215,94,.16);--hlb:#fff;--field:rgba(14,11,54,.55);--track:rgba(255,255,255,.4);--trackb:transparent;
-  --mono:${FACE};--head:${FACE};--body:${FACE}}
+  --mono:Twemoji Country Flags,${FACE};--head:Twemoji Country Flags,${FACE};--body:Twemoji Country Flags,${FACE}}
 ${G} body{background:#1b1650}
 ${G} body:before{display:none}
 ${G} .desktopbg{background:${paint(sky(NIGHT, STARS))}}
