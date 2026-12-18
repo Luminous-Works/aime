@@ -134,7 +134,7 @@ function writeMail(rd,a,to,subject,replyTo){
     if(!q('.wt').value.trim()){q('.wt').focus();return}
     if(!q('.wb').value.trim()){q('.wb').focus();return}
     btn.disabled=true;say.textContent='Sending...';
-    amPost('/api/inboxes/send',{name:q('.wf').value,to:q('.wt').value.trim(),subject:q('.ws').value,body:q('.wb').value,in_reply_to:replyTo||'',remind_at:q('.wr').value?dueAt(q('.wr').value):''}).then(function(r){
+    amPost('/api/inboxes/send',{name:q('.wf').value,to:q('.wt').value.trim(),subject:q('.ws').value,body:q('.wb').value,in_reply_to:replyTo||'',remind_at:selAt(q('.wr'))}).then(function(r){
       if(!r||!r.ok){btn.disabled=false;say.textContent='Not sent. '+((r&&r.error)||'Try again.');return}
       f.innerHTML='<div class="sent">Sent to '+esc(q('.wt').value.trim())+'.'+(r.reminder&&r.reminder.ok?' If nobody answers, AIME reminds you '+esc(dueText(r.reminder.due_at))+'.':'')+'</div>';loadReminders();
     }).catch(function(){btn.disabled=false;say.textContent='Not sent. Is AIME still running?'});

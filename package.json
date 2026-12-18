@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/core.test.mjs test/mailbox.test.mjs test/pollcap.test.mjs test/presence.test.mjs test/members.test.mjs test/memory.test.mjs test/connectors.test.mjs test/connectors-view.test.mjs test/color-picker.test.mjs test/voice.test.mjs test/settings.test.mjs test/mcp.test.mjs test/inboxes.test.mjs test/desk.test.mjs test/templates.test.mjs test/templates-view.test.mjs test/mail-delete.test.mjs test/comms-view.test.mjs test/route-order.test.mjs test/imap-mcp.test.mjs test/mail-hub.test.mjs test/glass.test.mjs test/owner.test.mjs test/hosted.test.mjs test/paypal-live.test.mjs test/alerts.test.mjs test/cleanup.test.mjs test/papers.test.mjs test/brain.test.mjs test/desktop-key.test.mjs test/find.test.mjs test/redeem.test.mjs test/emoji.test.mjs test/doctorbird.test.mjs test/flags.test.mjs",
+    "test": "node --test test/core.test.mjs test/mailbox.test.mjs test/pollcap.test.mjs test/presence.test.mjs test/members.test.mjs test/memory.test.mjs test/connectors.test.mjs test/connectors-view.test.mjs test/color-picker.test.mjs test/voice.test.mjs test/settings.test.mjs test/mcp.test.mjs test/inboxes.test.mjs test/desk.test.mjs test/templates.test.mjs test/templates-view.test.mjs test/mail-delete.test.mjs test/comms-view.test.mjs test/route-order.test.mjs test/imap-mcp.test.mjs test/mail-hub.test.mjs test/glass.test.mjs test/owner.test.mjs test/hosted.test.mjs test/paypal-live.test.mjs test/alerts.test.mjs test/cleanup.test.mjs test/papers.test.mjs test/brain.test.mjs test/desktop-key.test.mjs test/find.test.mjs test/redeem.test.mjs test/emoji.test.mjs test/doctorbird.test.mjs test/flags.test.mjs test/clock.test.mjs",
     "dev": "wrangler dev"
   },
   "dependencies": {

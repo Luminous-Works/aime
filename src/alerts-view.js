@@ -130,10 +130,40 @@ function toast(title,text,open){
 
 /* ---- reminders ---- */
 function isDue(r){return Date.parse(r.due_at)<=Date.now()}
-var WHEN=[['3h','In 3 hours'],['1d','Tomorrow morning'],['3d','In 3 days'],['7d','In a week'],['14d','In two weeks']];
+var WHEN=[['3h','In 3 hours'],['1d','Tomorrow'],['3d','In 3 days'],['7d','In a week'],['14d','In two weeks'],['pick','Pick a day and time...']];
 function whenOptions(first,say){return '<option value="">'+first+'</option>'+WHEN.map(function(w){return '<option value="'+w[0]+'">'+(say?say+w[1].charAt(0).toLowerCase()+w[1].slice(1):w[1])+'</option>'}).join('')}
-// Hours count from now; days land at nine in the morning, the person's own morning.
-function dueAt(v){var d=new Date(),n=parseInt(v,10);if(/h$/.test(v)) return new Date(Date.now()+n*3600000).toISOString();d.setDate(d.getDate()+n);d.setHours(9,0,0,0);return d.toISOString()}
+// Hours count from now; days land at the person's own reminder time: the last time they
+// picked (9:00 until they pick one). "pick" asks for a day and a time, in 12-hour form.
+function remTime(){try{var t=JSON.parse(localStorage.getItem('aimeRemTime')||'null');if(t&&t.h>=0&&t.h<24) return t}catch(e){}return {h:9,m:0}}
+function dueAt(v){var d=new Date(),n=parseInt(v,10),t=remTime();if(/h$/.test(v)) return new Date(Date.now()+n*3600000).toISOString();d.setDate(d.getDate()+n);d.setHours(t.h,t.m,0,0);return d.toISOString()}
+function selAt(sel){return sel.value==='pick'?(sel.dataset.at||''):(sel.value?dueAt(sel.value):'')}
+function whenSel(sel,cb){
+  if(sel.value!=='pick'){if(sel.value&&cb) cb(dueAt(sel.value));return}
+  pickWhen(function(iso){if(!iso){sel.value='';return}sel.dataset.at=iso;var o=sel.querySelector('option[value=pick]');if(o) o.textContent=dueText(iso);if(cb) cb(iso)});
+}
+function pickWhen(cb){
+  var t=remTime(),d=new Date();d.setDate(d.getDate()+1);
+  var h12=t.h%12||12,ap=t.h<12?'AM':'PM',pad=function(n){return String(n).padStart(2,'0')};
+  var w=document.createElement('div');w.className='glasscal on remPick';w.setAttribute('role','dialog');w.setAttribute('aria-label','Pick a day and time');
+  var hs='',ms='';for(var i=1;i<=12;i++) hs+='<option'+(i===h12?' selected':'')+'>'+i+'</option>';for(var j=0;j<60;j+=5) ms+='<option value="'+j+'"'+(j===t.m-t.m%5?' selected':'')+'>'+pad(j)+'</option>';
+  w.innerHTML='<div class="gd" style="margin:0 0 12px;font-size:18px">Remind me on</div><input type="date" class="pd" value="'+d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'">'
+    +'<div class="pt"><select class="ph" aria-label="Hour">'+hs+'</select><b>:</b><select class="pm" aria-label="Minutes">'+ms+'</select><select class="pa" aria-label="AM or PM"><option'+(ap==='AM'?' selected':'')+'>AM</option><option'+(ap==='PM'?' selected':'')+'>PM</option></select></div>'
+    +'<div class="pb"><button type="button" class="btn ghost" data-x="0">Cancel</button><button type="button" class="btn" data-x="1">Set reminder</button></div>';
+  document.body.appendChild(w);
+  w.style.top=Math.max(20,window.innerHeight/2-140)+'px';w.style.left=(window.innerWidth/2-170)+'px';
+  w.addEventListener('pointerdown',function(e){e.stopPropagation()});
+  var done=function(iso){w.remove();cb(iso)};
+  w.addEventListener('click',function(e){var b=e.target.closest('button');if(!b) return;e.stopPropagation();
+    if(b.dataset.x!=='1') return done('');
+    var dv=w.querySelector('.pd').value.split('-'),hh=Number(w.querySelector('.ph').value)%12+(w.querySelector('.pa').value==='PM'?12:0),mm=Number(w.querySelector('.pm').value);
+    if(dv.length<3) return w.querySelector('.pd').focus();
+    var at=new Date(Number(dv[0]),Number(dv[1])-1,Number(dv[2]),hh,mm,0,0);
+    if(at.getTime()<Date.now()){w.querySelector('.gd').textContent='That time has passed. Pick a later one.';return}
+    try{localStorage.setItem('aimeRemTime',JSON.stringify({h:hh,m:mm}))}catch(x){}
+    done(at.toISOString())});
+  w.addEventListener('keydown',function(e){if(e.key==='Escape'){e.stopPropagation();done('')}});
+  w.querySelector('.ph').focus();
+}
 function dueText(iso){var d=new Date(iso),n=new Date(),t=d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});if(d.toDateString()===n.toDateString()) return 'today, '+t;n.setDate(n.getDate()+1);if(d.toDateString()===n.toDateString()) return 'tomorrow, '+t;return d.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})+', '+t}
 function remTitle(r){return r.kind==='waiting'?'No answer yet from '+r.peer:r.kind==='owe'?'You owe '+r.peer+' an answer':r.subject}
 function remPost(id,b){return api('/api/reminders'+(id?'/'+id:''),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}).then(function(r){loadReminders();return r})}
@@ -157,11 +187,12 @@ function paintReminders(el){
   Array.prototype.forEach.call(el.querySelectorAll('.remrow'),function(row){
     var r=REM.filter(function(x){return String(x.id)===row.dataset.id})[0],q=function(s){return row.querySelector(s)};
     q('[data-do=done]').onclick=function(){remPost(r.id,{done:true})};
-    q('select').onchange=function(){if(this.value){var v=this.value;this.blur();remPost(r.id,{due_at:dueAt(v)})}};
+    q('select').onchange=function(){if(this.value){var sl=this;sl.blur();whenSel(sl,function(at){remPost(r.id,{due_at:at})})}};
     var w=q('[data-do=write]');if(w) w.onclick=function(){remPop(false);var acct=inbAccount(r.account);inbSel='';go('inbox');var rd=document.getElementById('inboxRead');rd.innerHTML='';writeMail(rd,acct&&acct.kind!=='crew'?acct:own[0],r.peer,/^re:/i.test(r.subject)?r.subject:'Re: '+r.subject,'')};
   });
   var f=el.querySelector('form'),i=f.querySelector('input'),say=el.querySelector('.remsay');
-  f.onsubmit=function(e){e.preventDefault();if(!i.value.trim()){i.focus();return}var at=dueAt(f.querySelector('select').value),text=i.value.trim();i.value='';i.blur();f.querySelector('button').focus();
+  f.querySelector('select').onchange=function(){if(this.value==='pick') whenSel(this)};
+  f.onsubmit=function(e){e.preventDefault();if(!i.value.trim()){i.focus();return}var at=selAt(f.querySelector('select'))||dueAt('1d'),text=i.value.trim();i.value='';i.blur();f.querySelector('button').focus();
     remPost(0,{kind:'note',subject:text,due_at:at}).catch(function(){say.textContent='Not set. Is AIME still running?'})};
 }
 function remPop(open){
@@ -173,11 +204,13 @@ function remPop(open){
   if(!el.hidden){paintReminders(el);el.focus();loadReminders()}
 }
 document.getElementById('remBtn').onclick=function(){remPop()};
+// The "If nobody answers" menu on a new letter: picking a day and time opens the picker.
+document.addEventListener('change',function(e){var t=e.target;if(t.classList&&t.classList.contains('wr')&&t.value==='pick') whenSel(t)});
 // "Remind me" under a letter being read.
 function remindButton(rd,a,m){
   if(!a||!m.from||addrOf(m.from).toLowerCase()===String(a.address).toLowerCase()) return;
   var s=document.createElement('select');s.className='remsel';s.setAttribute('aria-label','Remind me to answer');s.innerHTML=whenOptions('Remind me to answer...');
-  s.onchange=function(){if(!s.value) return;var at=dueAt(s.value);remPost(0,{kind:'owe',account:a.name,peer:addrOf(m.reply_to||m.from),subject:m.subject||'',message_id:m.messageId||'',due_at:at}).then(function(){s.options[0].textContent='Set: '+dueText(at);s.value=''}).catch(function(){s.options[0].textContent='Not set. Try again';s.value=''})};
+  s.onchange=function(){if(!s.value) return;whenSel(s,function(at){remPost(0,{kind:'owe',account:a.name,peer:addrOf(m.reply_to||m.from),subject:m.subject||'',message_id:m.messageId||'',due_at:at}).then(function(){s.options[0].textContent='Set: '+dueText(at);s.value=''}).catch(function(){s.options[0].textContent='Not set. Try again';s.value=''})})};
   rd.appendChild(s);
 }
 
