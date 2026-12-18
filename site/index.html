@@ -234,6 +234,53 @@
   footer .sm { margin-left: auto; font: 11.5px var(--mono); color: var(--muted); }
   footer .addr { margin-top: 16px; font: 12px var(--mono); color: var(--muted); }
   @media (max-width: 760px) { footer .sm { margin-left: 0; } }
+
+  /* ---- glass: frosted panels and tags over soft colour ---- */
+  body::before { content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
+    background: radial-gradient(520px 420px at 12% 18%, rgba(46,204,113,.16), transparent 70%),
+                radial-gradient(560px 460px at 88% 32%, rgba(139,92,246,.16), transparent 70%),
+                radial-gradient(520px 420px at 30% 88%, rgba(60,120,255,.13), transparent 70%),
+                radial-gradient(420px 360px at 78% 82%, rgba(232,184,75,.10), transparent 70%); }
+  .glass, .card, .plan, .fbrowser, .cmpWrap, .team {
+    background: linear-gradient(160deg, rgba(255,255,255,.075), rgba(255,255,255,.02)) !important;
+    border: 1px solid rgba(255,255,255,.13) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 18px 50px rgba(0,0,0,.35);
+    -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); }
+  .plan.feature { border-color: rgba(46,204,113,.5) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 0 0 1px rgba(46,204,113,.18), 0 24px 70px rgba(46,204,113,.12); }
+  .chip, .badge, .plan .tagline, .tag {
+    background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.04)) !important;
+    border: 1px solid rgba(255,255,255,.22) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(0,0,0,.25);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .ftabs { background: rgba(255,255,255,.03) !important; }
+  .ftab { border: 1px solid rgba(255,255,255,.10); background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.02)); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+  .ftab.on { color: #03170b; background: linear-gradient(160deg, #5ff09a, var(--green)); border-color: rgba(255,255,255,.35); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 0 22px rgba(46,204,113,.35); }
+
+  /* ---- teams ---- */
+  .teams { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+  .team { border-radius: 18px; padding: 30px 28px; display: flex; flex-direction: column; gap: 12px; }
+  .team .ico { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; font-size: 26px;
+    background: linear-gradient(160deg, rgba(255,255,255,.2), rgba(255,255,255,.04)); border: 1px solid rgba(255,255,255,.22); box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
+  .team h3 { font: 600 28px var(--head); margin: 4px 0 0; }
+  .team p { color: var(--dim); margin: 0; font-size: 18px; line-height: 1.55; }
+  .team ul { margin: 4px 0 0; padding: 0; list-style: none; }
+  .team li { color: var(--text); font-size: 17px; padding: 5px 0 5px 22px; position: relative; }
+  .team li::before { content: "▸"; position: absolute; left: 0; color: var(--green); font-size: 13px; top: 8px; }
+  .tag { align-self: flex-start; font: 700 10.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; padding: 5px 11px; border-radius: 20px; color: var(--green); }
+  .tag.soon { color: var(--gold); } .tag.road { color: #b9a6ff; }
+
+  /* ---- comparison ---- */
+  .cmpWrap { border-radius: 18px; overflow: hidden; }
+  .cmp { width: 100%; border-collapse: collapse; font-size: 17px; }
+  .cmp th, .cmp td { padding: 16px 18px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .cmp th:first-child, .cmp td:first-child { text-align: left; color: var(--text); }
+  .cmp thead th { font: 600 19px var(--head); letter-spacing: .02em; color: var(--dim); background: rgba(255,255,255,.04); }
+  .cmp thead th.us { color: #03170b; background: linear-gradient(160deg, #5ff09a, var(--green)); }
+  .cmp td.us { background: rgba(46,204,113,.08); color: var(--text); font-weight: 600; }
+  .cmp td { color: var(--dim); }
+  .cmp .y { color: var(--green); font-size: 22px; } .cmp .n { color: var(--muted); font-size: 22px; }
+  .cmpNote { color: var(--muted); font: 12.5px/1.6 var(--mono); margin-top: 14px; }
+  @media (max-width: 860px) { .teams { grid-template-columns: 1fr; } .cmp { font-size: 15px; } .cmp th, .cmp td { padding: 12px 10px; } }
 </style>
 </head>
 <body data-repo="https://github.com/Luminous-Works/aime">
@@ -243,6 +290,8 @@
     <a class="brand" href="index.html"><img src="assets/aime-icon.png" alt=""><b>AIME</b><span>by Luminous Works</span></a>
     <nav>
       <a href="#how" class="hideSm">How it works</a>
+      <a href="#teams" class="hideSm">Teams</a>
+      <a href="#compare" class="hideSm">Compare</a>
       <a href="#pricing">Pricing</a>
       <a href="#download" class="hideSm">Download</a>
       <a href="signin.html">Sign in</a>
@@ -363,7 +412,7 @@
       <div>
         <div class="kicker">In motion</div>
         <h2 style="font:600 40px/1.1 var(--head); margin:0 0 12px">The real app, running.</h2>
-        <p style="color:var(--dim); margin:0 0 20px">Chat with the crew, read mail, watch the desk decide. This is AIME working locally with a handful of mailboxes, not a mockup. What you see is what runs.</p>
+        <p style="color:var(--dim); margin:0 0 20px">From the boot screen to a quiet inbox in seventy seconds: triage, the Daily Brief, your AI crew, the chat room, and every theme. Real screens from the app you download, not a mockup.</p>
         <a class="btn" href="#download">Try it on your machine</a>
       </div>
     </div>
@@ -398,6 +447,66 @@
     </div>
   </section>
 
+
+  <section id="teams">
+    <div class="wrap">
+      <div class="secHead">
+        <div class="kicker">For teams</div>
+        <h2>One inbox for you. One room for the whole crew.</h2>
+        <p>AIME starts with your own address. Executive, opening in January, brings the same calm to a whole team.</p>
+      </div>
+      <div class="teams">
+        <div class="team">
+          <span class="tag">Live now</span>
+          <div class="ico">💬</div>
+          <h3>Chat Room</h3>
+          <p>A room where you, AIME and your AI crew talk in real time. Ask AIME about a thread, hand work to an agent, or just say good morning.</p>
+          <ul><li>AIME and every agent in one lobby</li><li>Stickers, over 1,000 emoji and every flag</li><li>Voice when you want it</li></ul>
+        </div>
+        <div class="team">
+          <span class="tag soon">Executive · January</span>
+          <div class="ico">✉️</div>
+          <h3>Team Mail</h3>
+          <p>Every address your company runs, on one bill and one dashboard, with AIME keeping the gate for all of them.</p>
+          <ul><li>Several addresses on one bill</li><li>Groups, easy CCs and group alerts</li><li>Letter templates your company shares</li></ul>
+        </div>
+        <div class="team">
+          <span class="tag road">On the roadmap</span>
+          <div class="ico">📅</div>
+          <h3>Team Calendar</h3>
+          <p>When a letter asks for a meeting, AIME will see who is free and offer times that work for everyone on the thread.</p>
+          <ul><li>Shared availability for the team</li><li>Meeting times offered from the letter</li><li>You confirm, AIME sends the invite</li></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="compare">
+    <div class="wrap">
+      <div class="secHead">
+        <div class="kicker">How AIME compares</div>
+        <h2>They help you answer more mail. AIME makes sure you don't have to.</h2>
+        <p>The others live inside your mail app. AIME has an address of its own, keeps strangers at the gate, and gives your AI crew inboxes too.</p>
+      </div>
+      <div class="cmpWrap">
+        <table class="cmp">
+          <thead><tr><th>Feature</th><th class="us">AIME</th><th>Superhuman Mail</th><th>Gemini in Gmail</th><th>Copilot in Outlook</th></tr></thead>
+          <tbody>
+            <tr><td>Price to start</td><td class="us">$10 a month</td><td>From $30 a month</td><td>With Google AI Plus, from $4.99 a month</td><td>$21 per user a month, on top of a Microsoft 365 Business plan</td></tr>
+            <tr><td>Works with</td><td class="us">Gmail, Proton (with Bridge), Yahoo, iCloud, Fastmail, any IMAP</td><td>Gmail and Outlook</td><td>Gmail</td><td>Outlook</td></tr>
+            <tr><td>An assistant with its own email address</td><td class="us"><span class="y">✓</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td></tr>
+            <tr><td>A gate: strangers wait for your yes</td><td class="us"><span class="y">✓</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td></tr>
+            <tr><td>Inboxes for your AI agents</td><td class="us"><span class="y">✓</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td></tr>
+            <tr><td>A chat room with your AI crew</td><td class="us"><span class="y">✓</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td></tr>
+            <tr><td>Run it yourself, free</td><td class="us"><span class="y">✓</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td></tr>
+            <tr><td>Calendar and scheduling</td><td class="us">Coming for teams</td><td><span class="y">✓</span></td><td>Google Calendar</td><td>Outlook Calendar</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cmpNote">Prices are US list prices from each company's own pages, checked 18 December 2026. "—" means we could not find it offered. If we got something wrong, write to owner@luminousworksllc.com and we will fix it.</div>
+    </div>
+  </section>
+
   <section id="plans">
     <div class="wrap">
       <div class="band">
@@ -413,7 +522,7 @@
         <div class="bandArt">
           <div class="miniMail">
             <div class="mm"><span class="dot"></span><b>amy@yourname</b><i>your address</i></div>
-            <div class="mmRow"><span class="chip u">urgent</span><span>Bank Alerts: a payment of ,240.00</span></div>
+            <div class="mmRow"><span class="chip u">urgent</span><span>Bank Alerts: a payment of $1,240.00</span></div>
             <div class="mmRow"><span class="chip i">important</span><span>Priya Nair: Re: the invoice question</span></div>
             <div class="mmRow"><span class="chip">held</span><span>Stranger Okafor: awaiting your yes</span></div>
             <div class="mmRow dim"><span class="chip">later</span><span>newsletter: this week in shipping</span></div>
