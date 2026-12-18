@@ -68,21 +68,24 @@ const PLEASANT = /(welcome|congrat|thanks|thank you|fyi|newsletter|digest|invita
 export function rankMessage(m, { known = false, pinned = false, now = Date.now() } = {}) {
   const text = `${m.subject || ""} ${m.preview || m.snippet || m.body || ""}`;
   let score = 0;
-  if (pinned) score += 40;
-  else if (known) score += 25;
-  if (IMPORTANT.test(text)) score += 20;
-  if (PLEASANT.test(text)) score -= 10;
-  if (m.unread) score += 10;
-  if (/^(re|fwd|fw):/i.test(String(m.subject || ""))) score += 8;
+  const why = []; // the reasons, in plain words, shown on the letter
+  if (pinned) { score += 40; why.push("pinned in your address book"); }
+  else if (known) { score += 25; why.push("in your address book"); }
+  const hit = text.match(IMPORTANT);
+  if (hit) { score += 20; why.push(`mentions "${hit[0].toLowerCase()}"`); }
+  const soft = text.match(PLEASANT);
+  if (soft) { score -= 10; why.push(soft[0].toLowerCase() === "newsletter" || soft[0].toLowerCase() === "digest" || soft[0].toLowerCase() === "unsubscribe" ? "looks like a newsletter" : `reads as routine ("${soft[0].toLowerCase()}")`); }
+  if (m.unread) { score += 10; why.push("unread"); }
+  if (/^(re|fwd|fw):/i.test(String(m.subject || ""))) { score += 8; why.push("a reply in a thread"); }
   const at = Date.parse(m.at || m.date || m.created_at || "");
   if (at) {
     const hours = (now - at) / 3600000;
-    if (hours < 24) score += 15;
-    else if (hours < 24 * 7) score += 8;
+    if (hours < 24) { score += 15; why.push("arrived today"); }
+    else if (hours < 24 * 7) { score += 8; why.push("this week"); }
     else if (hours < 24 * 30) score += 3;
   }
   const rank = score >= 40 ? "urgent" : score >= 20 ? "important" : score >= 5 ? "normal" : score <= -5 ? "later" : "normal";
-  return { score, rank };
+  return { score, rank, why };
 }
 
 // ---------- gathering mail ----------
@@ -130,7 +133,7 @@ export async function gather(env, call, { limit = 20, accounts = null, fast = fa
     for (const m of r.messages) {
       const from = addressOf(m.from || m.peer);
       const known = people.get(from);
-      const { score, rank } = rankMessage(m, { known: !!known, pinned: !!(known && known.pinned) });
+      const { score, rank, why } = rankMessage(m, { known: !!known, pinned: !!(known && known.pinned) });
       out.push({
         ...m,
         account: a.name,
@@ -138,6 +141,7 @@ export async function gather(env, call, { limit = 20, accounts = null, fast = fa
         incoming: from !== String(a.address || "").toLowerCase(),
         accountLabel: a.label || "",
         rank,
+        why,
         score,
         person: known ? { name: known.name, org: known.org } : null,
       });

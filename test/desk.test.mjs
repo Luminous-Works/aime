@@ -59,3 +59,12 @@ test("cleanColor takes the presets, any hex, and falls back on nonsense", () => 
   assert.equal(cleanColor("chartreuse", "blue"), "blue");
   assert.equal(cleanColor("", "green"), "green");
 });
+
+test("rankMessage says why: every point it adds or takes away has a reason in words", () => {
+  const now = Date.parse("2026-12-18T12:00:00Z");
+  const r = rankMessage({ subject: "Re: invoice due", unread: true, at: "2026-12-18T10:00:00Z" }, { known: true, now });
+  assert.equal(r.rank, "urgent");
+  assert.deepEqual(r.why, ["in your address book", 'mentions "invoice"', "unread", "a reply in a thread", "arrived today"]);
+  const n = rankMessage({ subject: "Weekly digest", at: "2026-11-01T10:00:00Z" }, { now });
+  assert.ok(n.why.includes("looks like a newsletter"));
+});
