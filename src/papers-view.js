@@ -76,7 +76,7 @@ ${P} .skin-native .wbtn,${P} .skin-native select,${P} .skin-native input{backgro
 `;
 
 /** Kept working for anyone who already picked it, but not offered until its drawing is redone. */
-const HIDDEN = new Set(["doctorbird"]);
+const HIDDEN = new Set([]);
 export const PAPERS_PICKER = '<label>Themes</label><div class="skingrid papers">' + Object.entries(PAPERS).filter(([id]) => !HIDDEN.has(id)).map(([id, t]) => `<button data-skin="${id}"><span class="sw sw-${id}"></span>${t.name}</button>`).join("") + '</div><label>Classics</label>';
 
 // Runs before the page's own applyTheme and applySurface do, and has the last word

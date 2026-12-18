@@ -11,8 +11,8 @@ test("the doctor bird render is a WebP with alpha, of a sensible size", () => {
   assert.ok(b.length > 20_000 && b.length < 400_000, `${b.length} bytes`);
 });
 
-test("the theme and its swatch use the render, and the picker still hides it", () => {
+test("the theme and its swatch use the render, and the picker offers it", () => {
   assert.match(PAPERS_CSS, /data-paper=doctorbird\] \.desktopbg\{background:url\(\/art\/doctorbird\.webp\)/);
   assert.match(PAPERS_CSS, /\.sw-doctorbird\{background:url\(\/art\/doctorbird\.webp\)/);
-  assert.doesNotMatch(PAPERS_PICKER, /data-skin="doctorbird"/);
+  assert.match(PAPERS_PICKER, /data-skin="doctorbird"/);
 });
