@@ -3,6 +3,7 @@
 import { serveAlerts } from "./alerts.js";
 import { serveCleanup } from "./cleanup.js";
 import { paperArt } from "./paper-art.js";
+import { DOCTORBIRD_WEBP } from "./art-doctorbird.js";
 import { Agent, routeAgentEmail, routeAgentRequest } from "agents";
 import {
   createCatchAllEmailResolver,
@@ -406,6 +407,11 @@ export default {
     }
     // The drawings behind the paper themes. Nothing private in them.
     if (url.pathname.startsWith("/art/") && request.method === "GET") {
+      if (url.pathname === "/art/doctorbird.webp") {
+        // The doctor bird is a render, not a drawing: a WebP with a clear background, kept in the code as base64.
+        const bytes = Uint8Array.from(atob(DOCTORBIRD_WEBP), (c) => c.charCodeAt(0));
+        return new Response(bytes, { headers: { "content-type": "image/webp", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
+      }
       const svg = paperArt(url.pathname.slice(5));
       return svg ? new Response(svg, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } }) : new Response("not found", { status: 404 });
     }
