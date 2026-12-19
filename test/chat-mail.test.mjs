@@ -163,3 +163,12 @@ test("with no API key, @claude goes to the computer's Claude Code through the he
     hub.close();
   }
 });
+
+test("AIME and Claude show as online, once each", async () => {
+  const env = { DB: d1(), AIME_ADMIN_TOKEN: "t" };
+  const u = new URL("https://x/api/chat/poll");
+  const poll = async () => (await (await serveChat(new Request(u), env, u, { role: "owner" }, { waitUntil() {} }, ["claude"])).json()).presence;
+  await poll();
+  env.DB.raw.prepare("INSERT INTO presence (name, seen) VALUES ('aime', '2000-01-01T00:00:00Z')").run();
+  for (const name of ["aime", "claude"]) assert.deepEqual((await poll()).filter((r) => r.name === name).map((r) => r.online), [true], name);
+});

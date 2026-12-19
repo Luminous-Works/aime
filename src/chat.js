@@ -183,7 +183,16 @@ export async function serveChat(request, env, url, who, ctx, agents = AGENTS, ca
     const { results: pres } = await db.prepare("SELECT name, seen FROM presence").all();
     const now = Date.now();
     const present = (pres || []).map((r) => ({ name: r.name, seen: r.seen, online: now - Date.parse(r.seen) < ONLINE_MS }));
-    present.push({ name: "aime", seen: new Date().toISOString(), online: true });
+    // AIME and Claude answer when spoken to, so they are always here: one row each, whatever
+    // an older row in the table says. Claude only where the owner's helper or a key can reach it.
+    const here = ["aime"];
+    if (agents.includes("claude") && (env.AIME_ADMIN_TOKEN || env.ANTHROPIC_API_KEY)) here.push("claude");
+    for (const name of here) {
+      const at = present.findIndex((r) => r.name === name);
+      const row = { name, seen: new Date().toISOString(), online: true };
+      if (at < 0) present.push(row);
+      else present[at] = row;
+    }
     return json({ messages: rows, presence: present, me });
   }
 
