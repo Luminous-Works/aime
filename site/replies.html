@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>More replies · AIME</title>
+<link rel="icon" href="assets/aime-icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; --bg: #020609; --bg1: #060d14; --bg2: #0b1825; --line2: rgba(46,204,113,.35); --green: #2ECC71; --gold: #e8b84b; --text: #e6eef7; --dim: #8fa8ba; --muted: #4a6577; --mono: 'JetBrains Mono', 'Courier New', monospace; --head: 'Rajdhani', 'Arial Narrow', sans-serif; --body: 'Crimson Text', Georgia, serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 19px/1.55 var(--body); background-image: radial-gradient(1100px 620px at 75% -10%, var(--bg2) 0%, transparent 60%); display: grid; place-items: center; padding: 40px 24px; }
+  .sheet { max-width: 600px; width: 100%; border: 1px solid var(--line2); border-radius: 14px; background: var(--bg1); padding: 38px; text-align: center; }
+  img { width: 64px; height: 64px; }
+  h1 { font: 600 48px/1.05 var(--head); margin: 14px 0 6px; }
+  h1 b { color: var(--green); }
+  p { color: var(--dim); margin: 0 0 10px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 26px; }
+  .btn { font: 700 13.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 12px 20px; border-radius: 8px; border: 1px solid var(--line2); background: transparent; color: var(--text); text-decoration: none; }
+  .btn.primary { background: var(--green); border-color: var(--green); color: #03170b; }
+  .fine { font: 12px var(--mono); color: var(--muted); margin-top: 22px; }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <img src="assets/aime-icon.png" alt="">
+    <h1 id="head">More <b>replies</b></h1>
+    <p id="line">Open Settings &gt; You in your AIME to buy more replies.</p>
+    <div class="fine">Questions? owner@luminousworksllc.com</div>
+  </div>
+  <script>
+    const say = {
+      paid: ["Thank <b>you</b>.", "1,000 more replies are yours, and they don't run out at the end of the month. AIME picks them up within a minute."],
+      pending: ["Almost <b>there</b>.", "PayPal is still checking the payment. Your replies are added as soon as it clears."],
+      cancelled: ["No <b>charge</b>.", "You stopped before paying, so nothing was taken."],
+      failed: ["That didn't <b>work</b>.", "PayPal did not finish the payment. Try again from your AIME, or write to us."],
+      unknown: ["Which <b>AIME</b>?", "Open Settings > You in your AIME and buy from there, so we know whose replies to add."],
+      soon: ["Opening <b>soon</b>.", "Buying more replies isn't open yet. Write to us and we will help."],
+    };
+    const k = Object.keys(say).find((x) => new URLSearchParams(location.search).has(x));
+    if (k) { document.getElementById('head').innerHTML = say[k][0]; document.getElementById('line').textContent = say[k][1]; }
+  </script>
+</body>
+</html>

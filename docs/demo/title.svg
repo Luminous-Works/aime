@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#0b2a1c"/>
+      <stop offset="100%" stop-color="#020609"/>
+    </radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#glow)"/>
+  <g font-family="Rajdhani, Arial Narrow, sans-serif" text-anchor="middle">
+    <text x="960" y="470" font-size="150" font-weight="700" letter-spacing="18" fill="#2ECC71">AIME</text>
+    <text x="960" y="545" font-size="34" letter-spacing="10" fill="#e8b84b">ARTIFICIAL INTELLIGENCE MAIL ME</text>
+    <text x="960" y="660" font-size="44" fill="#e6eef7" font-family="Georgia, serif" font-style="italic">Your time back, one letter at a time.</text>
+    <text x="960" y="760" font-size="26" letter-spacing="4" fill="#8fa8ba">LUMINOUS WORKS</text>
+  </g>
+</svg>

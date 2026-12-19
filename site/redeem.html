@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redeem your AIME code</title>
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aime-site-bxe.pages.dev/join">
+<meta property="og:title" content="Get your own AIME">
+<meta property="og:description" content="Pick an address, and your AI starts answering mail there. $10 a month.">
+<meta property="og:image" content="https://aime-site-bxe.pages.dev/assets/link-preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Make your AIME account, then pick a plan. Personal is $10 a month. Executive, for teams, opens in January.">
+<link rel="icon" href="assets/aime-icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; --bg: #020609; --bg1: #060d14; --bg2: #0b1825; --line: rgba(46,204,113,.16); --line2: rgba(46,204,113,.35); --green: #2ECC71; --greend: rgba(46,204,113,.12); --gold: #e8b84b; --red: #ff4d3d; --text: #e6eef7; --dim: #8fa8ba; --muted: #4a6577; --mono: 'JetBrains Mono', 'Courier New', monospace; --head: 'Rajdhani', 'Arial Narrow', sans-serif; --body: 'Crimson Text', Georgia, serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 19px/1.55 var(--body); background-image: radial-gradient(1100px 620px at 75% -10%, var(--bg2) 0%, transparent 60%); display: flex; flex-direction: column; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; width: 100%; }
+  header.top { border-bottom: 1px solid var(--line2); background: rgba(6,13,20,.82); backdrop-filter: blur(10px); }
+  .bar { display: flex; align-items: center; gap: 12px; height: 66px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+  .brand img { width: 30px; height: 30px; }
+  .brand b { font: 700 26px var(--head); letter-spacing: .14em; color: var(--green); text-shadow: 0 0 14px rgba(46,204,113,.55); }
+  .brand span { font: 500 12px var(--mono); letter-spacing: .16em; color: var(--dim); text-transform: uppercase; }
+  .bar nav { margin-left: auto; display: flex; gap: 16px; }
+  .bar nav a { font: 600 12.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); text-decoration: none; }
+  main { flex: 1; display: grid; place-items: center; padding: 48px 0 64px; }
+  .sheet { width: 100%; max-width: 560px; border: 1px solid var(--line2); border-radius: 14px; background: linear-gradient(180deg, var(--bg1), rgba(6,13,20,.5)); padding: 34px 34px 30px; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .kicker { font: 700 12px var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--gold); margin-bottom: 12px; }
+  h1 { font: 600 44px/1.05 var(--head); margin: 0 0 6px; }
+  h1 b { color: var(--green); }
+  .sub { color: var(--dim); margin: 0 0 26px; }
+  label { display: block; font: 700 11.5px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 0 0 6px; }
+  input { width: 100%; font: 16px var(--mono); color: var(--text); background: #03080d; border: 1px solid var(--line2); border-radius: 8px; padding: 12px 14px; outline: none; }
+  input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(46,204,113,.15); }
+  .field { margin-bottom: 16px; }
+  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .plans label { display: block; margin: 0; text-transform: none; letter-spacing: 0; cursor: pointer; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--bg1); font: 600 22px var(--head); color: var(--text); }
+  .plans label small { display: block; font: 10.5px var(--mono); color: var(--muted); margin-top: 2px; letter-spacing: .02em; }
+  .plans input { position: absolute; opacity: 0; pointer-events: none; }
+  .plans label:has(input:checked) { border-color: var(--green); background: var(--greend); box-shadow: 0 0 0 1px rgba(46,204,113,.3); }
+  .plans label:has(input:checked) small { color: var(--green); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; width: 100%; font: 700 14px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 13px 20px; border-radius: 8px; border: 1px solid var(--green); background: var(--green); color: #03170b; cursor: pointer; margin-top: 6px; }
+  .btn[disabled] { opacity: .6; cursor: wait; }
+  .btn.ghost { background: transparent; border-color: var(--line2); color: var(--text); margin-top: 10px; }
+  .pay { display: grid; gap: 10px; margin-top: 6px; }
+  .btn.paypal { background: #ffc439; border-color: #ffc439; color: #002f86; }
+  /* a small solid P mark, beside a label that does not start with P */
+  .btn.paypal .pp { display: inline-block; width: 18px; height: 18px; border-radius: 3px; background: #002f86; color: #ffc439; font: 700 13px/18px var(--head); text-align: center; margin-right: 8px; font-style: normal; }
+  #note { min-height: 20px; font: 13px var(--mono); color: var(--gold); margin-top: 14px; }
+  #note.bad { color: var(--red); }
+  .fine { font: 12px var(--mono); color: var(--muted); margin-top: 18px; text-align: center; }
+  .fine a { color: var(--dim); }
+  .addr { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .addr input { flex: 1 1 130px; min-width: 110px; }
+  .addr span { font: 14px var(--mono); color: var(--dim); }
+  #handleHint { display: block; color: var(--dim); margin-top: 6px; }
+  [hidden] { display: none !important; }
+  /* PayPal draws its card form inside this, dark text on its own background. */
+  #ppbuttons { background: #fff; border-radius: 10px; padding: 14px 14px 6px; color-scheme: light; grid-column: 1 / -1; }
+  #ppbuttons:empty { min-height: 120px; }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <a class="brand" href="index.html"><img src="assets/aime-icon.png" alt=""><b>AIME</b><span>by Luminous Works</span></a>
+  <nav><a href="index.html">Home</a><a href="index.html#pricing">Pricing</a></nav>
+</div></header>
+
+<main><div class="wrap">
+  <div class="kicker">Redeem a code</div>
+  <h1>One free <b>month</b></h1>
+  <p class="sub">Sign up first on the <a href="join.html">Join page</a> (stop before PayPal), then type the same email and password here with your code.</p>
+  <form id="redeemForm" novalidate>
+    <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="username" placeholder="you@yourdomain.com"></div>
+    <div class="field"><label for="password">Password</label><div style="position:relative"><input id="password" type="password" autocomplete="current-password" style="padding-right:64px"><button type="button" id="eye" aria-label="Show password" aria-pressed="false" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:inherit;font:inherit;font-size:12px;letter-spacing:.08em;cursor:pointer;opacity:.8">SHOW</button></div></div>
+    <div class="field"><label for="code">Your code</label><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AIME-XXXX-XXXX-XXXX"></div>
+    <button class="btn" id="go" type="submit">Redeem</button>
+  </form>
+  <div id="note" role="status"></div>
+  <p id="next" hidden><a class="btn" href="download.html">Download AIME for Windows</a></p>
+</div></main>
+
+<script>
+  var $ = function (i) { return document.getElementById(i); };
+  $('eye').addEventListener('click', function () {
+    var show = $('password').type === 'password';
+    $('password').type = show ? 'text' : 'password';
+    this.textContent = show ? 'HIDE' : 'SHOW';
+    this.setAttribute('aria-pressed', String(show));
+    this.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  });
+  $('redeemForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var note = $('note'), go = $('go');
+    note.textContent = 'One moment...'; go.disabled = true;
+    fetch('/api/redeem', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: $('email').value, password: $('password').value, code: $('code').value }) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (o) {
+        if (!o.ok) throw new Error(o.j.error || 'That did not work.');
+        $('redeemForm').hidden = true;
+        note.textContent = 'Done. Your free month runs until ' + new Date(o.j.until).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) + '. Now download the app and sign in with the same email and password.';
+        $('next').hidden = false;
+      })
+      .catch(function (err) { note.textContent = err.message; })
+      .then(function () { go.disabled = false; });
+  });
+</script>
+</body>
+</html>

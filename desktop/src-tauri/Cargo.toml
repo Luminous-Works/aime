@@ -1,0 +1,35 @@
+[package]
+name = "aime-desktop"
+version = "0.1.1"
+description = "AIME Desktop - a native window, tray icon and notifications for your AIME server"
+edition = "2021"
+
+[lib]
+# The app logic lives in a library so mobile targets could reuse it later.
+name = "aime_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The dashboard is loaded from the server, but a server that is down (or slow
+# to start) answers nothing: this page says "AIME is starting" instead of the
+# browser's error, and retries until the server is up.
+tauri-plugin-localhost = "2"
+base64 = "0.22"
+# A new install's own password comes from the system's random source.
+getrandom = "0.3"
+reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
+# The window's HTTP requests are signed by the shell (session auth in lib.rs),
+# which needs WebView2's own interfaces - already in the tree through Tauri.
+# Both are Windows-only, like the code that uses them.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Threading"] }

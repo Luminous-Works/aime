@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · AIME</title>
+<link rel="icon" href="assets/aime-icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; --bg: #020609; --bg1: #060d14; --bg2: #0b1825; --line2: rgba(46,204,113,.35); --green: #2ECC71; --gold: #e8b84b; --text: #e6eef7; --dim: #8fa8ba; --muted: #4a6577; --mono: 'JetBrains Mono', 'Courier New', monospace; --head: 'Rajdhani', 'Arial Narrow', sans-serif; --body: 'Crimson Text', Georgia, serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 19px/1.55 var(--body); background-image: radial-gradient(1100px 620px at 75% -10%, var(--bg2) 0%, transparent 60%); display: grid; place-items: center; padding: 40px 24px; }
+  .sheet { max-width: 600px; width: 100%; border: 1px solid var(--line2); border-radius: 14px; background: var(--bg1); padding: 38px; text-align: center; }
+  img { width: 64px; height: 64px; }
+  h1 { font: 600 48px/1.05 var(--head); margin: 14px 0 6px; }
+  h1 b { color: var(--green); }
+  p { color: var(--dim); margin: 0 0 10px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 26px; }
+  .btn { font: 700 13.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 12px 20px; border-radius: 8px; border: 1px solid var(--line2); background: transparent; color: var(--text); text-decoration: none; }
+  .btn.primary { background: var(--green); border-color: var(--green); color: #03170b; }
+  .fine { font: 12px var(--mono); color: var(--muted); margin-top: 22px; }
+  label { display: block; text-align: left; margin: 22px 0 8px; color: var(--dim); }
+  .addr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .addr input { flex: 1 1 150px; min-width: 0; font: 17px var(--mono); color: var(--text); background: #03080d; border: 1px solid var(--line2); border-radius: 8px; padding: 12px 14px; }
+  .addr input:focus-visible { outline: 3px solid var(--green); }
+  .addr span { font: 14px var(--mono); color: var(--dim); }
+  button.btn { cursor: pointer; }
+  #note { margin-top: 16px; color: #ff8a7d; }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <img src="assets/aime-icon.png" alt="">
+    <h1>Sign in to <b>AIME</b></h1>
+    <form id="f" novalidate>
+      <label for="address">Your AIME address</label>
+      <div class="addr"><input id="address" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ada"><span>@agents.luminousworksllc.com</span></div>
+      <div class="btns"><button class="btn primary">Continue</button><a class="btn" href="join.html">I don't have one yet</a></div>
+      <p id="note" role="status"></p>
+    </form>
+    <div class="fine">Questions? owner@luminousworksllc.com</div>
+  </div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    try { $('address').value = localStorage.getItem('aimeAddress') || ''; } catch (e) {}
+    $('address').focus();
+    $('f').addEventListener('submit', async (e) => {
+      e.preventDefault(); $('note').textContent = '';
+      try {
+        const r = await fetch('/api/signin?address=' + encodeURIComponent($('address').value.trim()));
+        const out = await r.json();
+        if (!r.ok) { $('note').textContent = out.error; return; }
+        try { localStorage.setItem('aimeAddress', $('address').value.trim()); } catch (e) {}
+        location.href = out.url;
+      } catch (err) { $('note').textContent = 'That did not work. Check your connection and try again.'; }
+    });
+  </script>
+</body>
+</html>

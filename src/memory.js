@@ -37,9 +37,25 @@ export function normalizeFact(f) {
   return String(f || "").replace(/\s+/g, " ").trim().slice(0, FACT_MAX_LEN);
 }
 
+// How a fact's source ranks in the prompt: who the person is ("profile"), how they want
+// work done ("guidance"), then everything learned from mail or notes.
+export function factTier(source) {
+  const s = String(source || "");
+  if (s === "profile") return 0;
+  if (s === "guidance") return 1;
+  return 2;
+}
+
 // Newest first, never more than MAX_FACTS_IN_PROMPT lines. Empty when there is nothing.
+// Facts are ranked by tier first: with the cap full, a learned detail must never push
+// who the person is out of the prompt.
 export function renderFacts(facts) {
-  const rows = (Array.isArray(facts) ? facts : []).filter((f) => f && f.fact).slice(0, MAX_FACTS_IN_PROMPT);
+  const rows = (Array.isArray(facts) ? facts : [])
+    .filter((f) => f && f.fact)
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => factTier(a.f.source) - factTier(b.f.source) || a.i - b.i)
+    .slice(0, MAX_FACTS_IN_PROMPT)
+    .map((x) => x.f);
   if (!rows.length) return "";
   return rows.map((f) => "- " + f.fact).join("\n");
 }
@@ -58,13 +74,31 @@ export async function ensureMemories(db) {
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_memories_addr ON memories(addr, id)").run();
   ready = true;
 }
-export async function rememberFacts(db, addr, facts, source = "email") {
+// `cap` is how many facts this person keeps. Mail extraction uses the default (40);
+// a connector importing a whole vault can keep more, since the prompt only shows the best.
+export async function rememberFacts(db, addr, facts, source = "email", cap = MAX_FACTS_PER_PERSON) {
   await ensureMemories(db);
   const a = canonicalAddress(addr);
   const list = (Array.isArray(facts) ? facts : []).map(normalizeFact).filter(Boolean).slice(0, 5);
   if (!a || !list.length) return 0;
+  const limit = Math.max(1, Number(cap) || MAX_FACTS_PER_PERSON);
   const now = new Date().toISOString();
   let added = 0;
+  // Upserts refresh last_seen, so a bulk import must not slide existing facts to the newest
+  // rows and get them dropped by the cap below. Remember where id ordering started.
+  const top = await db.prepare("SELECT COALESCE(MAX(id), 0) AS m FROM memories WHERE addr = ?").bind(a).first();
+  const prior = await db.prepare("SELECT id, source FROM memories WHERE addr = ? ORDER BY id DESC LIMIT ?").bind(a, limit).all();
+  const keep = new Set((prior.results || []).map((r) => r.id));
+  const priorSource = new Map((prior.results || []).map((r) => [r.id, r.source]));
+  // The kept set is the newest facts by id, which after a bulk import is all one kind of
+  // note. If this batch ranks higher (a profile fact after a page of project notes), the
+  // cap would delete what it just stored. Make room by dropping the lowest-ranked kept fact.
+  const tier = factTier(source);
+  const lowest = [...keep].map((id) => ({ id, t: factTier(priorSource.get(id)) })).sort((x, y) => y.t - x.t)[0];
+  if (keep.size >= limit && lowest && tier < lowest.t) {
+    await db.prepare("DELETE FROM memories WHERE id = ?").bind(lowest.id).run();
+    keep.delete(lowest.id);
+  }
   for (const fact of list) {
     const row = await db.prepare("SELECT id FROM memories WHERE addr = ? AND fact = ?").bind(a, fact).first();
     if (row) {
@@ -74,16 +108,30 @@ export async function rememberFacts(db, addr, facts, source = "email") {
       added++;
     }
   }
-  // Cap: drop the oldest facts beyond the limit.
-  await db.prepare("DELETE FROM memories WHERE addr = ? AND id NOT IN (SELECT id FROM memories WHERE addr = ? ORDER BY id DESC LIMIT ?)")
-    .bind(a, a, MAX_FACTS_PER_PERSON).run();
+  // Cap: the kept facts stay, then new ones fill the room, newest first. An older fact is
+  // never dropped merely because a repeat refreshed its last_seen.
+  const room = Math.max(0, limit - keep.size);
+  const fresh = room ? await db.prepare("SELECT id FROM memories WHERE addr = ? AND id > ? ORDER BY id DESC LIMIT ?").bind(a, top ? top.m : 0, room).all() : { results: [] };
+  const survive = new Set([...keep, ...(fresh.results || []).map((r) => r.id)]);
+  if (!survive.size) {
+    await db.prepare("DELETE FROM memories WHERE addr = ?").bind(a).run();
+  } else {
+    // Delete the losers by id in chunks: a big vault keeps hundreds of facts, and D1
+    // refuses a statement with too many bound variables.
+    const { results: all } = await db.prepare("SELECT id FROM memories WHERE addr = ?").bind(a).all();
+    const drop = (all || []).map((r) => r.id).filter((id) => !survive.has(id));
+    for (let i = 0; i < drop.length; i += 50) {
+      const chunk = drop.slice(i, i + 50);
+      await db.prepare("DELETE FROM memories WHERE id IN (" + chunk.map(() => "?").join(",") + ")").bind(...chunk).run();
+    }
+  }
   return added;
 }
 export async function listFacts(db, addr, limit = MAX_FACTS_PER_PERSON) {
   await ensureMemories(db);
   const a = canonicalAddress(addr);
   if (!a) return [];
-  const { results } = await db.prepare("SELECT id, fact, created_at, last_seen FROM memories WHERE addr = ? ORDER BY id DESC LIMIT ?").bind(a, Math.min(Number(limit) || MAX_FACTS_PER_PERSON, 200)).all();
+  const { results } = await db.prepare("SELECT id, fact, source, created_at, last_seen FROM memories WHERE addr = ? ORDER BY id DESC LIMIT ?").bind(a, Math.min(Number(limit) || MAX_FACTS_PER_PERSON, 2000)).all();
   return results || [];
 }
 export async function forgetFact(db, addr, id) {

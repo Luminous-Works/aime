@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIME: your time back, one letter at a time</title>
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aime-site-bxe.pages.dev/">
+<meta property="og:title" content="AIME: the AI with its own email address">
+<meta property="og:description" content="It answers your mail, remembers who you write to, and keeps strangers at the gate. $10 a month.">
+<meta property="og:image" content="https://aime-site-bxe.pages.dev/assets/link-preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="AIME is the assistant that lives in your mail: it answers what it can, remembers the people you write to, and hands you only what needs you. From Luminous Works.">
+<link rel="icon" href="assets/aime-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #020609; --bg1: #060d14; --bg2: #0b1825;
+    --line: rgba(46,204,113,.16); --line2: rgba(46,204,113,.35);
+    --green: #2ECC71; --greend: rgba(46,204,113,.12);
+    --gold: #e8b84b; --goldd: rgba(232,184,75,.12);
+    --violet: #8b5cf6; --red: #ff4d3d; --blue: #3c78ff;
+    --text: #e6eef7; --dim: #8fa8ba; --muted: #4a6577;
+    --mono: 'JetBrains Mono', 'Courier New', monospace;
+    --head: 'Rajdhani', 'Arial Narrow', sans-serif;
+    --body: 'Crimson Text', Georgia, serif;
+    --glow: rgba(46,204,113,.55);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 19px/1.55 var(--body);
+    background-image: radial-gradient(1100px 620px at 75% -10%, var(--bg2) 0%, transparent 60%),
+                      radial-gradient(800px 500px at 5% 40%, rgba(139,92,246,.06) 0%, transparent 60%);
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0 1px, transparent 1px 3px);
+  }
+  a { color: var(--green); }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+
+  header.top {
+    position: sticky; top: 0; z-index: 40;
+    background: rgba(6,13,20,.82); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line2);
+  }
+  .top .bar { display: flex; align-items: center; gap: 18px; height: 66px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+  .brand img { width: 30px; height: 30px; }
+  .brand b { font: 700 26px var(--head); letter-spacing: .14em; color: var(--green); text-shadow: 0 0 14px var(--glow); }
+  .brand span { font: 500 12px var(--mono); letter-spacing: .16em; color: var(--dim); text-transform: uppercase; }
+  .top nav { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .top nav a { font: 600 13px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); text-decoration: none; padding: 9px 12px; border-radius: 6px; }
+  .top nav a:hover { color: var(--text); background: var(--greend); }
+  @media (max-width: 760px) { .top nav a.hideSm { display: none; } .brand span { display: none; } }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    font: 700 14px var(--mono); letter-spacing: .1em; text-transform: uppercase;
+    padding: 12px 20px; border-radius: 8px; border: 1px solid var(--line2);
+    background: var(--greend); color: var(--green); text-decoration: none; cursor: pointer;
+    transition: filter .15s, transform .1s;
+  }
+  .btn:hover { filter: brightness(1.2); }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { background: var(--green); border-color: var(--green); color: #03170b; box-shadow: 0 0 22px rgba(46,204,113,.25); }
+  .btn.gold { background: var(--gold); border-color: var(--gold); color: #241800; }
+  .btn.ghost { background: transparent; color: var(--text); }
+
+  /* hero */
+  .hero { display: grid; grid-template-columns: 1.05fr .95fr; gap: 56px; align-items: center; padding: 96px 0 84px; }
+  @media (max-width: 980px) { .hero { grid-template-columns: 1fr; padding: 44px 0 30px; } }
+  .kicker { font: 700 12.5px var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--gold); margin-bottom: 16px; }
+  h1 { font: 600 62px/1.02 var(--head); letter-spacing: -.01em; margin: 0 0 20px; }
+  h1 .g { color: var(--green); text-shadow: 0 0 24px rgba(46,204,113,.35); }
+  h1 .o { color: var(--gold); font-style: italic; }
+  @media (max-width: 980px) { h1 { font-size: 46px; } }
+  .pron { font: 500 14px var(--mono); letter-spacing: .06em; color: var(--muted); margin: -10px 0 22px; }
+  .pron b { color: var(--gold); font-weight: 700; }
+  .lede { font-size: 21px; color: var(--dim); max-width: 540px; margin: 0 0 28px; }
+  .lede b { color: var(--text); font-weight: 600; }
+  .ctaRow { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .ctaNote { font: 12.5px var(--mono); color: var(--muted); margin-top: 14px; }
+
+  .shotFrame {
+    border: 1px solid var(--line2); border-radius: 12px; overflow: hidden;
+    background: var(--bg1); box-shadow: 0 24px 70px rgba(0,0,0,.55), 0 0 0 6px rgba(46,204,113,.04);
+  }
+  .shotFrame .chrome { display: flex; align-items: center; gap: 6px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--bg2); }
+  .shotFrame .chrome i { width: 10px; height: 10px; border-radius: 50%; background: #2b3b49; display: block; }
+  .shotFrame .chrome i.on { background: var(--green); }
+  .shotFrame .chrome em { margin-left: 8px; font: 11.5px var(--mono); color: var(--muted); font-style: normal; letter-spacing: .08em; }
+  .shotFrame img, .shotFrame video { display: block; width: 100%; height: auto; }
+
+  /* the three moves */
+  section { padding: 108px 0; }
+  .secHead { margin-bottom: 54px; }
+  .secHead h2 { font: 600 40px/1.1 var(--head); margin: 0 0 8px; }
+  .secHead p { color: var(--dim); margin: 0; max-width: 680px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; }
+  @media (max-width: 900px) { .cards { grid-template-columns: 1fr; } }
+  .card { border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(180deg, var(--bg1), rgba(6,13,20,.4)); padding: 34px 30px; min-height: 250px; }
+  .card .n { font: 700 12px var(--mono); letter-spacing: .2em; color: var(--gold); }
+  .card h3 { font: 600 28px var(--head); margin: 14px 0 12px; }
+  .card p { color: var(--dim); margin: 0; font-size: 18px; line-height: 1.6; }
+
+  .artstrip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; margin-top: 26px; }
+  @media (max-width: 900px) { .artstrip { grid-template-columns: 1fr; } }
+  .art { border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; background: rgba(6,13,20,.45); }
+  .artT { font: 700 11px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--gold); margin-bottom: 12px; }
+  .miniRow { display: flex; align-items: center; gap: 10px; padding: 5px 0; font: 12.5px var(--mono); color: var(--dim); }
+  .miniRow i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .miniRow b { color: var(--text); font-weight: 600; min-width: 74px; }
+  .miniRow.dim { opacity: .5; }
+  .miniRow .chip { flex: none; min-width: 74px; text-align: center; font: 700 9.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--line2); color: var(--green); }
+  .miniRow .chip.u { color: var(--red); border-color: rgba(255,77,61,.4); }
+  .miniRow .chip.i { color: var(--gold); border-color: rgba(232,184,75,.4); }
+  .miniTiles { display: flex; gap: 10px; margin-bottom: 8px; }
+  .miniTiles div { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .miniTiles b { display: block; font: 700 26px var(--head); color: var(--green); }
+  .miniTiles span { font: 10.5px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+
+  /* inbox before / after */
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 900px) { .compare { grid-template-columns: 1fr; } }
+  .mailbox { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--bg1); }
+  .mailbox .t { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 16px; border-bottom: 1px solid var(--line); font: 700 13px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .mailbox .t span { color: var(--muted); letter-spacing: 0; text-transform: none; font-weight: 400; }
+  .mailbox.before .t { color: var(--red); }
+  .mailbox.after .t { color: var(--green); }
+  .mrow { display: flex; gap: 10px; padding: 10px 16px; border-bottom: 1px solid rgba(255,255,255,.04); font: 13px var(--mono); color: var(--dim); }
+  .mrow:last-child { border-bottom: 0; }
+  .mrow .from { width: 134px; flex: none; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mrow .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mrow .chip { margin-left: auto; flex: none; font: 700 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--line2); color: var(--green); }
+  .mrow .chip.u { color: var(--red); border-color: rgba(255,77,61,.4); }
+  .mrow .chip.i { color: var(--gold); border-color: rgba(232,184,75,.4); }
+  .mrow.dim { opacity: .45; }
+  .mailbox .foot { padding: 12px 16px; font: 12px var(--mono); color: var(--muted); border-top: 1px solid var(--line); }
+  .note { font: 12.5px var(--mono); color: var(--muted); margin-top: 12px; }
+
+  /* the guard */
+  .steps { display: grid; gap: 12px; counter-reset: s; }
+  .step { display: grid; grid-template-columns: 46px 1fr; gap: 16px; align-items: start; border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; background: var(--bg1); }
+  .step::before { counter-increment: s; content: counter(s, decimal-leading-zero); font: 700 20px var(--mono); color: var(--gold); }
+  .step h3 { margin: 0 0 4px; font: 600 24px var(--head); }
+  .step p { margin: 0; color: var(--dim); font-size: 17.5px; }
+
+  /* demo */
+  .demo { display: grid; grid-template-columns: 1.1fr .9fr; gap: 34px; align-items: center; }
+  @media (max-width: 900px) { .demo { grid-template-columns: 1fr; } }
+
+  /* a product band: text on one side, a real picture of the thing on the other */
+  .band { display: grid; grid-template-columns: 1fr 1fr; gap: 46px; align-items: center; border: 1px solid var(--line); border-radius: 18px; padding: 46px; background: linear-gradient(150deg, var(--bg1), rgba(11,24,37,.45)); }
+  @media (max-width: 900px) { .band { grid-template-columns: 1fr; padding: 30px; } }
+  .badge { display: inline-flex; align-items: center; gap: 8px; font: 700 11.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--green); border: 1px solid var(--line2); border-radius: 20px; padding: 5px 12px; margin-bottom: 16px; }
+  .badge .bic { color: var(--gold); }
+  .band h2 { font: 600 38px/1.12 var(--head); margin: 0 0 12px; }
+  .band p { color: var(--dim); margin: 0 0 22px; max-width: 560px; }
+  .miniMail { border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; background: var(--bg1); box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+  .miniMail .mm { display: flex; align-items: baseline; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--bg2); }
+  .miniMail .mm b { font: 600 20px var(--head); color: var(--green); }
+  .miniMail .mm i { font: 11.5px var(--mono); color: var(--muted); font-style: normal; margin-left: auto; }
+  .miniMail .mm .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .mmRow { display: flex; gap: 10px; align-items: center; padding: 11px 16px; border-bottom: 1px solid rgba(255,255,255,.04); font: 13px var(--mono); color: var(--text); }
+  .mmRow span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mmRow .chip { flex: none; font: 700 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--line2); color: var(--green); }
+  .mmRow .chip.u { color: var(--red); border-color: rgba(255,77,61,.4); }
+  .mmRow .chip.i { color: var(--gold); border-color: rgba(232,184,75,.4); }
+  .mmRow.dim { opacity: .5; }
+  .mmFoot { padding: 11px 16px; font: 11.5px var(--mono); color: var(--muted); }
+
+  /* the feature browser: a tab strip, one panel at a time */
+  .fbrowser { border: 1px solid var(--line); border-radius: 16px; background: var(--bg1); overflow: hidden; }
+  .ftabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 10px; border-bottom: 1px solid var(--line); background: rgba(11,24,37,.35); }
+  .ftab { all: unset; cursor: pointer; font: 700 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); padding: 8px 14px; border-radius: 7px; }
+  .ftab:hover { color: var(--text); background: var(--greend); }
+  .ftab.on { color: #03170b; background: var(--green); }
+  .fpanel { display: none; grid-template-columns: 1.1fr .9fr; gap: 34px; padding: 34px 36px 38px; align-items: center; }
+  @media (max-width: 900px) { .fpanel { grid-template-columns: 1fr; padding: 24px; } }
+  .fpanel.on { display: grid; }
+  .fpanel > div:first-child { font-size: 19px; color: var(--dim); line-height: 1.6; }
+  .fpanel > div:first-child b { display: block; color: var(--text); font: 600 28px var(--head); margin-bottom: 6px; }
+  .fpArt { border: 1px solid var(--line); border-radius: 10px; background: rgba(0,0,0,.2); padding: 14px 16px; }
+
+  /* pricing */
+  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: stretch; }
+  @media (max-width: 980px) { .plans { grid-template-columns: 1fr; } }
+  .plan { position: relative; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; padding: 26px 24px; background: linear-gradient(180deg, var(--bg1), rgba(6,13,20,.3)); }
+  .plan.feature { border-color: var(--line2); box-shadow: 0 0 0 1px rgba(46,204,113,.12), 0 20px 60px rgba(0,0,0,.35); }
+  .plan .tagline { position: absolute; top: -12px; left: 22px; font: 700 10.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; padding: 3px 10px; border-radius: 9px; background: var(--green); color: #03170b; }
+  .plan h3 { font: 600 30px var(--head); margin: 0; }
+  .plan .who { color: var(--dim); font-size: 17px; margin: 2px 0 18px; }
+  .plan .price { display: flex; align-items: baseline; gap: 6px; margin-bottom: 18px; }
+  .plan .price b { font: 700 46px/1 var(--head); letter-spacing: -.01em; }
+  .plan .price span { font: 12.5px var(--mono); color: var(--muted); }
+  .plan ul { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 9px; }
+  .plan li { position: relative; padding-left: 22px; color: var(--text); font-size: 17px; }
+  .plan li::before { content: "▸"; position: absolute; left: 2px; color: var(--green); }
+  .plan .btn { margin-top: auto; width: 100%; }
+  .plan .fine { font: 11.5px var(--mono); color: var(--muted); margin-top: 10px; text-align: center; }
+  #plannote { text-align: center; font: 13px var(--mono); color: var(--gold); min-height: 18px; margin-top: 18px; }
+
+  /* download */
+  .dl { display: grid; grid-template-columns: 1.05fr .95fr; gap: 34px; align-items: start; }
+  @media (max-width: 900px) { .dl { grid-template-columns: 1fr; } }
+  .dlbox { border: 1px solid var(--line2); border-radius: 14px; padding: 26px; background: var(--bg1); }
+  .dlbox .os { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .dlbox .os .ic { width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; background: var(--greend); border: 1px solid var(--line2); font: 700 18px var(--mono); color: var(--green); }
+  .dlbox .os b { font: 600 24px var(--head); display: block; }
+  .dlbox .os span { font: 12px var(--mono); color: var(--muted); }
+  .dlbox .alt { font: 12.5px var(--mono); color: var(--dim); margin-top: 14px; }
+  .dlbox .alt a { color: var(--dim); }
+  .faq { display: grid; gap: 10px; }
+  details { border: 1px solid var(--line); border-radius: 10px; background: var(--bg1); padding: 0 18px; }
+  details summary { cursor: pointer; padding: 15px 0; font: 600 20px var(--head); list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::after { content: "+"; font: 400 22px var(--mono); color: var(--green); }
+  details[open] summary::after { content: "−"; }
+  details p { margin: 0 0 16px; color: var(--dim); font-size: 17.5px; }
+  details code { font: 13px var(--mono); color: var(--gold); background: rgba(232,184,75,.08); padding: 1px 6px; border-radius: 4px; }
+
+  footer { border-top: 1px solid var(--line2); margin-top: 40px; padding: 40px 0 60px; }
+  footer .row { display: flex; flex-wrap: wrap; gap: 26px; align-items: center; }
+  footer .row a { font: 12.5px var(--mono); color: var(--dim); text-decoration: none; letter-spacing: .06em; }
+  footer .row a:hover { color: var(--text); }
+  footer .sm { margin-left: auto; font: 11.5px var(--mono); color: var(--muted); }
+  footer .addr { margin-top: 16px; font: 12px var(--mono); color: var(--muted); }
+  @media (max-width: 760px) { footer .sm { margin-left: 0; } }
+
+  /* ---- glass: frosted panels and tags over soft colour ---- */
+  body::before { content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
+    background: radial-gradient(520px 420px at 12% 18%, rgba(46,204,113,.16), transparent 70%),
+                radial-gradient(560px 460px at 88% 32%, rgba(139,92,246,.16), transparent 70%),
+                radial-gradient(520px 420px at 30% 88%, rgba(60,120,255,.13), transparent 70%),
+                radial-gradient(420px 360px at 78% 82%, rgba(232,184,75,.10), transparent 70%); }
+  .glass, .card, .plan, .fbrowser, .cmpWrap, .team {
+    background: linear-gradient(160deg, rgba(255,255,255,.075), rgba(255,255,255,.02)) !important;
+    border: 1px solid rgba(255,255,255,.13) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 18px 50px rgba(0,0,0,.35);
+    -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); }
+  .plan.feature { border-color: rgba(46,204,113,.5) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 0 0 1px rgba(46,204,113,.18), 0 24px 70px rgba(46,204,113,.12); }
+  .chip, .badge, .plan .tagline, .tag {
+    background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.04)) !important;
+    border: 1px solid rgba(255,255,255,.22) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 4px 14px rgba(0,0,0,.25);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .ftabs { background: rgba(255,255,255,.03) !important; }
+  .ftab { border: 1px solid rgba(255,255,255,.10); background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.02)); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+  .ftab.on { color: #03170b; background: linear-gradient(160deg, #5ff09a, var(--green)); border-color: rgba(255,255,255,.35); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 0 22px rgba(46,204,113,.35); }
+
+  /* ---- teams ---- */
+  .teams { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+  .team { border-radius: 18px; padding: 30px 28px; display: flex; flex-direction: column; gap: 12px; }
+  .team .ico { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; font-size: 26px;
+    background: linear-gradient(160deg, rgba(255,255,255,.2), rgba(255,255,255,.04)); border: 1px solid rgba(255,255,255,.22); box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
+  .team h3 { font: 600 28px var(--head); margin: 4px 0 0; }
+  .team p { color: var(--dim); margin: 0; font-size: 18px; line-height: 1.55; }
+  .team ul { margin: 4px 0 0; padding: 0; list-style: none; }
+  .team li { color: var(--text); font-size: 17px; padding: 5px 0 5px 22px; position: relative; }
+  .team li::before { content: "▸"; position: absolute; left: 0; color: var(--green); font-size: 13px; top: 8px; }
+  .tag { align-self: flex-start; font: 700 10.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; padding: 5px 11px; border-radius: 20px; color: var(--green); }
+  .tag.soon { color: var(--gold); } .tag.road { color: #b9a6ff; }
+
+  /* ---- comparison ---- */
+  .cmpWrap { border-radius: 18px; overflow: hidden; }
+  .cmp { width: 100%; border-collapse: collapse; font-size: 17px; }
+  .cmp th, .cmp td { padding: 16px 18px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .cmp th:first-child, .cmp td:first-child { text-align: left; color: var(--text); }
+  .cmp thead th { font: 600 19px var(--head); letter-spacing: .02em; color: var(--dim); background: rgba(255,255,255,.04); }
+  .cmp thead th.us { color: #03170b; background: linear-gradient(160deg, #5ff09a, var(--green)); }
+  .cmp td.us { background: rgba(46,204,113,.08); color: var(--text); font-weight: 600; }
+  .cmp td { color: var(--dim); }
+  .cmp .y { color: var(--green); font-size: 22px; } .cmp .n { color: var(--muted); font-size: 22px; }
+  .cmpNote { color: var(--muted); font: 12.5px/1.6 var(--mono); margin-top: 14px; }
+  @media (max-width: 860px) { .teams { grid-template-columns: 1fr; } .cmp { font-size: 15px; } .cmp th, .cmp td { padding: 12px 10px; } }
+</style>
+</head>
+<body data-repo="https://github.com/Luminous-Works/aime">
+
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="index.html"><img src="assets/aime-icon.png" alt=""><b>AIME</b><span>by Luminous Works</span></a>
+    <nav>
+      <a href="#how" class="hideSm">How it works</a>
+      <a href="#teams" class="hideSm">Teams</a>
+      <a href="#compare" class="hideSm">Compare</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#download" class="hideSm">Download</a>
+      <a href="signin.html">Sign in</a>
+      <a class="btn primary" href="join.html" style="margin-left:8px">Get started</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <div>
+      <div class="kicker">Artificial Intelligence Mail Me</div>
+      <h1>Your time back,<br>one <span class="g">letter</span> at a <span class="o">time</span>.</h1>
+      <p class="pron">AIME. Said <b>Amy</b>, like the name.</p>
+      <p class="lede">AIME is the assistant that lives in your mail. It <b>answers what it can</b>, remembers the people you write to, and hands you <b>only what needs you</b>.</p>
+      <div class="ctaRow">
+        <a class="btn primary" href="#pricing">Get AIME from $10 a month</a>
+        <a class="btn ghost" href="#download">Download</a>
+      </div>
+      <div class="ctaNote">Windows desktop app and web dashboard. Self-host free.</div>
+    </div>
+    <div class="shotFrame">
+      <div class="chrome"><i class="on"></i><i></i><i></i><em>AIME · Mission Control</em></div>
+      <img src="assets/mission-control.png" alt="AIME Mission Control: the inbox, triage, daily brief, chat and crew mailbox of the running app">
+    </div>
+  </div>
+
+  <section id="how">
+    <div class="wrap">
+      <div class="secHead">
+        <h2>Not another inbox. An address that answers.</h2>
+        <p>AIME is not a writing assistant bolted onto Gmail. It is an address of its own: anyone can write to it from any client, and it decides what deserves your attention. Your inbox should work for you. This one does.</p>
+      </div>
+      <div class="cards">
+        <div class="card"><div class="n">01 · THE ADDRESS</div><h3>It has its own mail</h3><p>Give out one address and stop giving out the one that follows you around. AIME reads what arrives and keeps the thread of who said what.</p></div>
+        <div class="card"><div class="n">02 · THE GATE</div><h3>Only the people you approve</h3><p>Strangers get one polite acknowledgement. Approved people reach you. You decide who, and the list is yours.</p></div>
+        <div class="card"><div class="n">03 · THE MEMORY</div><h3>It remembers them</h3><p>What each correspondent cares about, what they asked for last time, what you promised. Facts fade when they stop mattering.</p></div>
+        <div class="card"><div class="n">04 · THE HANDS</div><h3>It reads your real inbox</h3><p>Connect Gmail and its mail joins your Inbox, Triage and Daily Brief. AIME can send from it too, when you say so.</p></div>
+        <div class="card"><div class="n">05 · THE CREW</div><h3>Mailboxes for your agents</h3><p>Your AI crew gets addresses of their own, with per-agent keys. A company's worth of mail, in one Mission Control.</p></div>
+        <div class="card"><div class="n">06 · THE DESK</div><h3>Ranked, not just sorted</h3><p>Every message gets a rank: urgent, important, normal, later. People you know and things that mention money rise. Everything else waits.</p></div>
+      </div>
+      <div class="artstrip">
+        <div class="art"><div class="artT">the rank</div>
+          <div class="miniRow"><span class="chip u">urgent</span><i>Bank Alerts</i></div>
+          <div class="miniRow"><span class="chip i">important</span><i>Priya Nair</i></div>
+          <div class="miniRow"><span class="chip">normal</span><i>team@luminousworks</i></div>
+          <div class="miniRow dim"><span class="chip">later</span><i>newsletter</i></div>
+        </div>
+        <div class="art"><div class="artT">the gate</div>
+          <div class="miniRow"><b>stranger</b><i>one acknowledgement</i></div>
+          <div class="miniRow"><b>you</b><i>say yes or no</i></div>
+          <div class="miniRow"><b>approved</b><i>real answers</i></div>
+        </div>
+        <div class="art"><div class="artT">the brief</div>
+          <div class="miniTiles"><div><b>27</b><span>unread</span></div><div><b>2</b><span>urgent</span></div><div><b>64</b><span>seen</span></div></div>
+          <div class="miniRow dim"><span class="chip">instant</span><i>no model call</i></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="secHead">
+        <h2>From 150 letters to the 3 that need you.</h2>
+        <p>Same morning, same mail. One list is everything that arrived; the other is what AIME left on your desk. Not magic: rank, memory, and a gate that knows who you are.</p>
+      </div>
+      <div class="compare">
+        <div class="mailbox before">
+          <div class="t">Before: the raw inbox <span>150 unread</span></div>
+          <div class="mrow"><span class="from">newsletter@…</span><span class="sub">This week in shipping</span></div>
+          <div class="mrow"><span class="from">no-reply@…</span><span class="sub">Your receipt is ready</span></div>
+          <div class="mrow"><span class="from">Stranger Okafor</span><span class="sub">Quick question about your work</span></div>
+          <div class="mrow"><span class="from">deal-feedz.ru</span><span class="sub">Act now: 80% off</span></div>
+          <div class="mrow"><span class="from">team@…</span><span class="sub">Standup notes</span></div>
+          <div class="mrow"><span class="from">Priya Nair</span><span class="sub">Re: the invoice question</span></div>
+          <div class="mrow"><span class="from">events@…</span><span class="sub">You're invited</span></div>
+          <div class="mrow"><span class="from">Bank Alerts</span><span class="sub">A payment of $1,240.00…</span></div>
+          <div class="mrow"><span class="from">more…</span><span class="sub">142 more</span></div>
+          <div class="foot">Every sender treated the same.</div>
+        </div>
+        <div class="mailbox after">
+          <div class="t">After: AIME's desk <span>3 need you</span></div>
+          <div class="mrow"><span class="from">Bank Alerts</span><span class="sub">A payment of $1,240.00…</span><span class="chip u">urgent</span></div>
+          <div class="mrow"><span class="from">Priya Nair</span><span class="sub">Re: the invoice question</span><span class="chip i">important</span></div>
+          <div class="mrow"><span class="from">Stranger Okafor</span><span class="sub">Quick question about your work</span><span class="chip">held · awaiting you</span></div>
+          <div class="mrow dim"><span class="from">team@…</span><span class="sub">Standup notes</span></div>
+          <div class="mrow dim"><span class="from">events@…</span><span class="sub">You're invited</span></div>
+          <div class="mrow dim"><span class="from">newsletter@…</span><span class="sub">This week in shipping</span></div>
+          <div class="foot">Answered, filed, or waiting for your yes.</div>
+        </div>
+      </div>
+      <div class="note">An illustration of the shape of the day, not a live feed.</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="secHead">
+        <h2>What happens to a stranger's letter.</h2>
+        <p>The gate is the point. AIME never pretends to be you, and it never lets a stranger through on its own. That is the line between an assistant and an impersonator.</p>
+      </div>
+      <div class="steps">
+        <div class="step"><div><h3>It arrives</h3><p>Anyone can reach you at your AIME address. AIME reads it and decides: owner, your crew, a member you approved, a stranger, or blocked.</p></div></div>
+        <div class="step"><div><h3>A stranger gets one acknowledgement</h3><p>Polite, short, and honest: your message arrived, you will see it. Not a fake reply in your voice.</p></div></div>
+        <div class="step"><div><h3>You say yes or no</h3><p>The dashboard shows who is waiting. Approve them and their next letters are served; block them and they are dropped and logged.</p></div></div>
+        <div class="step"><div><h3>Approved people get real answers</h3><p>AIME answers what it can, with memory of what that person asked before, and hands you the ones only you should answer.</p></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap demo">
+      <div class="shotFrame">
+        <div class="chrome"><i class="on"></i><i></i><i></i><em>AIME · the demo</em></div>
+        <video src="assets/aime-tour.mp4" controls playsinline preload="metadata"></video>
+      </div>
+      <div>
+        <div class="kicker">In motion</div>
+        <h2 style="font:600 40px/1.1 var(--head); margin:0 0 12px">The real app, running.</h2>
+        <p style="color:var(--dim); margin:0 0 20px">From the boot screen to a quiet inbox in seventy seconds: triage, the Daily Brief, your AI crew, the chat room, and every theme. Real screens from the app you download, not a mockup.</p>
+        <a class="btn" href="#download">Try it on your machine</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <div class="secHead">
+        <h2>Every corner of the console.</h2>
+        <p>Pick one. This is what it does, not what it might.</p>
+      </div>
+      <div class="fbrowser">
+        <div class="ftabs" role="tablist">
+          <button class="ftab on" role="tab" aria-selected="true" data-f="rank">Rank</button>
+          <button class="ftab" role="tab" aria-selected="false" data-f="gate">The gate</button>
+          <button class="ftab" role="tab" aria-selected="false" data-f="memory">Memory</button>
+          <button class="ftab" role="tab" aria-selected="false" data-f="accounts">Accounts</button>
+          <button class="ftab" role="tab" aria-selected="false" data-f="connectors">Connectors</button>
+          <button class="ftab" role="tab" aria-selected="false" data-f="crew">Crew</button>
+          <button class="ftab" role="tab" aria-selected="false" data-f="keys">Keys</button>
+          <button class="ftab" role="tab" aria-selected="false" data-f="templates">Letters</button>
+        </div>
+        <div class="fpanel on" id="fp-rank"><div><b>Rank, not sort.</b> Every letter is scored: urgent for people you know and money, later for what can wait. One list, best first.</div><div class="fpArt"><div class="miniRow"><span class="chip u">urgent</span><i>Bank Alerts</i></div><div class="miniRow"><span class="chip i">important</span><i>Priya Nair</i></div><div class="miniRow"><span class="chip">normal</span><i>team@luminousworks</i></div><div class="miniRow dim"><span class="chip">later</span><i>newsletter</i></div></div></div>
+        <div class="fpanel" id="fp-gate"><div><b>One honest gate.</b> A stranger gets one acknowledgement, never a fake reply in your voice. You approve, block, and decide who reaches you.</div><div class="fpArt"><div class="miniRow"><b>stranger</b><i>one acknowledgement</i></div><div class="miniRow"><b>you</b><i>yes or no</i></div><div class="miniRow"><b>approved</b><i>real answers</i></div><div class="miniRow"><b>blocked</b><i>dropped and logged</i></div></div></div>
+        <div class="fpanel" id="fp-memory"><div><b>It remembers people.</b> What a correspondent cares about, what they asked last time, what you promised. Facts fade when they stop mattering, up to 40 per person.</div><div class="fpArt"><div class="miniRow"><b>Alfie</b><i>at Atlassian · prefers short notes</i></div><div class="miniRow"><b>Priya</b><i>invoicing · asked about the contract</i></div><div class="miniRow"><b>old</b><i>a fact that faded</i></div></div></div>
+        <div class="fpanel" id="fp-accounts"><div><b>Every inbox, one place.</b> Gmail, your company domain, and each agent's mailbox, connected by MCP. Add one, give it a colour, and it is in the desk.</div><div class="fpArt"><div class="miniRow"><span class="chip">green</span><i>gmail · owner@…</i></div><div class="miniRow"><span class="chip i">important</span><i>corporate · mail@…</i></div><div class="miniRow"><span class="chip">violet</span><i>claude · agents@…</i></div></div></div>
+        <div class="fpanel" id="fp-connectors"><div><b>It can reach out.</b> A letter becomes a Slack message, a Jira ticket, a Linear issue, a Notion page. Seven to start; adding one is a card and a token.</div><div class="fpArt"><div class="miniRow"><b>Slack</b><i>a letter as a message</i></div><div class="miniRow"><b>Drive</b><i>the attachment filed</i></div><div class="miniRow"><b>GitHub</b><i>the review answered</i></div></div></div>
+        <div class="fpanel" id="fp-crew"><div><b>A crew with addresses.</b> Your agents get mailboxes of their own and scoped keys. A company's worth of correspondence, in one Mission Control.</div><div class="fpArt"><div class="miniRow"><b>claude</b><i>claude@agents…</i></div><div class="miniRow"><b>pickle</b><i>pickle@agents…</i></div><div class="miniRow"><b>ox</b><i>ox@agents…</i></div></div></div>
+        <div class="fpanel" id="fp-keys"><div><b>Keys, you decide.</b> Issue one per agent, revoke it and the old one stops working. Scoped: an agent reaches only its own mailbox.</div><div class="fpArt"><div class="miniRow"><b>claude</b><i>issued · last used 2h ago</i></div><div class="miniRow"><b>pickle</b><i>issued · last used 23m ago</i></div><div class="miniRow"><b>ox</b><i>none issued</i></div></div></div>
+        <div class="fpanel" id="fp-templates"><div><b>Letters that start right.</b> Eight shapes for the letters people write over and over: a follow-up, a thank you, a polite no, an invoice chase. Pick one, fill the brackets, edit.</div><div class="fpArt"><div class="miniRow"><b>follow-up</b><i>the one you sent and never heard back on</i></div><div class="miniRow"><b>invoice</b><i>firm, plain, no apology</i></div><div class="miniRow"><b>apology</b><i>own it, say what happens next</i></div></div></div>
+      </div>
+    </div>
+  </section>
+
+
+  <section id="teams">
+    <div class="wrap">
+      <div class="secHead">
+        <div class="kicker">For teams</div>
+        <h2>One inbox for you. One room for the whole crew.</h2>
+        <p>AIME starts with your own address. Executive, opening in January, brings the same calm to a whole team.</p>
+      </div>
+      <div class="teams">
+        <div class="team">
+          <span class="tag">Live now</span>
+          <div class="ico">💬</div>
+          <h3>Chat Room</h3>
+          <p>A room where you, AIME and your AI crew talk in real time. Ask AIME about a thread, hand work to an agent, or just say good morning.</p>
+          <ul><li>AIME and every agent in one lobby</li><li>Stickers, over 1,000 emoji and every flag</li><li>Voice when you want it</li></ul>
+        </div>
+        <div class="team">
+          <span class="tag soon">Executive · January</span>
+          <div class="ico">✉️</div>
+          <h3>Team Mail</h3>
+          <p>Every address your company runs, on one bill and one dashboard, with AIME keeping the gate for all of them.</p>
+          <ul><li>Several addresses on one bill</li><li>Groups, easy CCs and group alerts</li><li>Letter templates your company shares</li></ul>
+        </div>
+        <div class="team">
+          <span class="tag road">On the roadmap</span>
+          <div class="ico">📅</div>
+          <h3>Team Calendar</h3>
+          <p>When a letter asks for a meeting, AIME will see who is free and offer times that work for everyone on the thread.</p>
+          <ul><li>Shared availability for the team</li><li>Meeting times offered from the letter</li><li>You confirm, AIME sends the invite</li></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="compare">
+    <div class="wrap">
+      <div class="secHead">
+        <div class="kicker">How AIME compares</div>
+        <h2>They help you answer more mail. AIME makes sure you don't have to.</h2>
+        <p>The others live inside your mail app. AIME has an address of its own, keeps strangers at the gate, and gives your AI crew inboxes too.</p>
+      </div>
+      <div class="cmpWrap">
+        <table class="cmp">
+          <thead><tr><th>Feature</th><th class="us">AIME</th><th>Superhuman Mail</th><th>Shortwave</th><th>Gemini in Gmail</th><th>Copilot in Outlook</th></tr></thead>
+          <tbody>
+            <tr><td>Price to start</td><td class="us">$10 a month</td><td>From $30 a month</td><td>Business, $30 a seat a month</td><td>With Google AI Plus, from $4.99 a month</td><td>$21 per user a month, on top of a Microsoft 365 Business plan</td></tr>
+            <tr><td>Works with</td><td class="us">Gmail, Proton (with Bridge), Yahoo, iCloud, Fastmail, any IMAP</td><td>Gmail and Outlook</td><td>Gmail and Google Workspace</td><td>Gmail</td><td>Outlook</td></tr>
+            <tr><td>An assistant with its own email address</td><td class="us"><span class="y">✓</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td></tr>
+            <tr><td>A gate: strangers wait for your yes</td><td class="us"><span class="y">✓</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td></tr>
+            <tr><td>Inboxes for your AI agents</td><td class="us"><span class="y">✓</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td></tr>
+            <tr><td>A chat room with your AI crew</td><td class="us"><span class="y">✓</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td></tr>
+            <tr><td>Run it yourself, free</td><td class="us"><span class="y">✓</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td><td><span class="n">—</span></td></tr>
+            <tr><td>Calendar and scheduling</td><td class="us">Coming for teams</td><td><span class="y">✓</span></td><td><span class="y">✓</span></td><td>Google Calendar</td><td>Outlook Calendar</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cmpNote">Prices are US list prices from each company's own pages, checked 18 December 2026. "—" means we could not find it offered. If we got something wrong, write to owner@luminousworksllc.com and we will fix it.</div>
+    </div>
+  </section>
+
+  <section id="plans">
+    <div class="wrap">
+      <div class="band">
+        <div class="bandText">
+          <div class="badge"><span class="bic">✦</span> AIME Hosted</div>
+          <h2>An address that answers, without running anything yourself.</h2>
+          <p>Personal puts one AIME address - yours - on our server: the gate, the memory of who you write to, and the Mission Control dashboard. Executive, for teams, opens in January. Self-hosting it yourself stays free.</p>
+          <div class="ctaRow">
+            <a class="btn primary" href="join.html?plan=personal">Get AIME from $10 a month</a>
+            <a class="btn ghost" href="#pricing">Compare the plans</a>
+          </div>
+        </div>
+        <div class="bandArt">
+          <div class="miniMail">
+            <div class="mm"><span class="dot"></span><b>amy@yourname</b><i>your address</i></div>
+            <div class="mmRow"><span class="chip u">urgent</span><span>Bank Alerts: a payment of $1,240.00</span></div>
+            <div class="mmRow"><span class="chip i">important</span><span>Priya Nair: Re: the invoice question</span></div>
+            <div class="mmRow"><span class="chip">held</span><span>Stranger Okafor: awaiting your yes</span></div>
+            <div class="mmRow dim"><span class="chip">later</span><span>newsletter: this week in shipping</span></div>
+            <div class="mmFoot">answered · filed · or waiting for you</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pricing">
+    <div class="wrap">
+      <div class="secHead">
+        <h2>Pricing</h2>
+        <p>Paid from day one, and cheaper than the inbox assistants it replaces. The free path is running AIME yourself.</p>
+      </div>
+      <div class="plans">
+        <div class="plan">
+          <h3>Self-host</h3>
+          <div class="who">For people who run their own server.</div>
+          <div class="price"><b>$0</b><span>FOREVER · YOUR OWN MACHINE</span></div>
+          <ul>
+            <li>The full AIME Worker, from the public repository</li>
+            <li>Your mail, your database, your domain</li>
+            <li>Docker or Cloudflare, your model or Workers AI</li>
+            <li>No account here, no limits from us</li>
+          </ul>
+          <a class="btn" href="https://github.com/Luminous-Works/aime" data-href="repo">Set it up yourself</a>
+          <div class="fine">You bring the server and the mail domain.</div>
+        </div>
+        <div class="plan feature">
+          <div class="tagline">Start here</div>
+          <h3>Personal</h3>
+          <div class="who">One person, one address, a quieter morning.</div>
+          <div class="price"><b>$10</b><span>/ MONTH</span></div>
+          <ul>
+            <li>Your own address: you@agents.luminousworksllc.com</li>
+            <li>1,000 replies a month. Need more? 1,000 extra for $5, and they never expire</li>
+            <li>The gatekeeper: strangers get an acknowledgement, approved people reach you</li>
+            <li>Memory of the people you correspond with</li>
+            <li>It answers what it can; you only see what needs you</li>
+            <li>The Mission Control dashboard, in any browser</li>
+          </ul>
+          <a class="btn primary" href="join.html?plan=personal">Choose Personal</a>
+          <div class="fine">PayPal or card. Cancel anytime.</div>
+        </div>
+        <div class="plan">
+          <div class="tagline">Coming in January</div>
+          <h3>Executive</h3>
+          <div class="who">For a team.</div>
+          <div class="price"><b>$30</b><span>/ MONTH</span></div>
+          <ul>
+            <li>Everything in Personal, plus what we are building for teams:</li>
+            <li>Several addresses on one bill</li>
+            <li>Groups, easy CCs and group alerts</li>
+            <li>Letter templates your company shares</li>
+          </ul>
+          <a class="btn" href="join.html?plan=executive">Join the list</a>
+          <div class="fine">Nothing to pay until it opens.</div>
+        </div>
+      </div>
+      <div id="plannote" role="status"></div>
+    </div>
+  </section>
+
+  <section id="download">
+    <div class="wrap">
+      <div class="secHead">
+        <h2>Download AIME</h2>
+        <p>The desktop app is the whole thing: it runs AIME on your computer, keeps it in the tray, and opens Mission Control in its own window.</p>
+      </div>
+      <div class="dl">
+        <div class="dlbox">
+          <div class="os"><div class="ic">⊞</div><div><b>Windows</b><span>Windows 10 or 11 · 64-bit · AIME Desktop 0.1.0</span></div></div>
+          <a class="btn primary" href="download.html" id="downloadBtn" style="width:100%">Download for Windows</a>
+          <div class="alt">Other systems: AIME itself is one Cloudflare Worker and runs anywhere Node or Docker runs. See <a href="https://github.com/Luminous-Works/aime" data-href="repo">the repository</a> for the self-host path.</div>
+        </div>
+        <div class="faq">
+          <details open><summary>What do I need?</summary><p>Windows 10 or 11. The app runs AIME on your computer with nothing else to install. To connect Gmail you add it under Accounts inside AIME.</p></details>
+          <details><summary>Do I need a server?</summary><p>No. The desktop app starts AIME on this computer and stops it when you quit. If you run AIME somewhere else, sign in to that address instead: <code>http://127.0.0.1:7928</code> is this machine's own AIME.</p></details>
+          <details><summary>Where is my mail stored?</summary><p>In AIME's own database on your machine. Nothing is sent anywhere except the model and mail servers you configure.</p></details>
+          <details><summary>Do I need Docker?</summary><p>Only if you run your own mail server that way. Gmail connects from inside AIME.</p></details>
+          <details><summary>Is there a free version?</summary><p>Yes: self-hosting AIME is free and unlimited. The paid plans are for the address, the gate and the memory without running a server.</p></details>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="row">
+      <a href="terms.html">Terms</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="eula.html">Licence</a>
+      <a href="refunds.html">Refunds</a>
+      <a href="https://github.com/Luminous-Works/aime" data-href="repo">Source</a>
+      <a href="mailto:owner@luminousworksllc.com">owner@luminousworksllc.com</a>
+      <span class="sm">© 2026 Luminous Works LLC · AIME 0.1.0</span>
+    </div>
+    <div class="addr">AIME is made by Luminous Works LLC, Lumina Aerospace.</div>
+  </div>
+</footer>
+
+<script>
+  // One tab at a time in the feature browser.
+  document.querySelectorAll('.ftab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.ftab').forEach(function (t) { t.classList.toggle('on', t === tab); t.setAttribute('aria-selected', String(t === tab)); });
+      document.querySelectorAll('.fpanel').forEach(function (p) { p.classList.toggle('on', p.id === 'fp-' + tab.dataset.f); });
+    });
+  });
+  // A plan button carries the plan into the signup form (join.html reads it from the query string).
+</script>
+</body>
+</html>

@@ -41,9 +41,9 @@ test("member daily cap", () => {
   assert.equal(memberUsageAllowed({ receivedToday: MEMBER_PER_DAY }), false);
 });
 test("join reply is polite, names the person, promises nothing", () => {
-  const t = joinReplyText("Ada");
+  const t = joinReplyText("Ada", { name: "Grace Hopper", first: "Grace", company: "" });
   assert.match(t, /Hi Ada,/);
-  assert.match(t, /passed it to Tony/);
+  assert.match(t, /passed it to Grace/);
   assert.doesNotMatch(t, /API key|secret/i);
   assert.match(joinReplyText(""), /^Hello,/);
 });

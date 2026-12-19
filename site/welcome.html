@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome to AIME</title>
+<link rel="icon" href="assets/aime-icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; --bg: #020609; --bg1: #060d14; --bg2: #0b1825; --line2: rgba(46,204,113,.35); --green: #2ECC71; --gold: #e8b84b; --text: #e6eef7; --dim: #8fa8ba; --muted: #4a6577; --mono: 'JetBrains Mono', 'Courier New', monospace; --head: 'Rajdhani', 'Arial Narrow', sans-serif; --body: 'Crimson Text', Georgia, serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 19px/1.55 var(--body); background-image: radial-gradient(1100px 620px at 75% -10%, var(--bg2) 0%, transparent 60%); display: grid; place-items: center; padding: 40px 24px; }
+  .sheet { max-width: 600px; width: 100%; border: 1px solid var(--line2); border-radius: 14px; background: var(--bg1); padding: 38px; text-align: center; }
+  img { width: 64px; height: 64px; }
+  h1 { font: 600 48px/1.05 var(--head); margin: 14px 0 6px; }
+  h1 b { color: var(--green); }
+  p { color: var(--dim); margin: 0 0 10px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 26px; }
+  .btn { font: 700 13.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 12px 20px; border-radius: 8px; border: 1px solid var(--line2); background: transparent; color: var(--text); text-decoration: none; }
+  .btn.primary { background: var(--green); border-color: var(--green); color: #03170b; }
+  .fine { font: 12px var(--mono); color: var(--muted); margin-top: 22px; }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <img src="assets/aime-icon.png" alt="">
+    <h1>You're in. Welcome to <b>AIME</b>.</h1>
+    <p id="paidLine">Your payment went through.</p>
+    <p>We are setting up your AIME now. A letter with its address and your sign-in page is on its way to your email, usually within a few hours.</p>
+    <p>You sign in with the email and password you just chose. Nothing to install.</p>
+    <div class="btns">
+      <a class="btn primary" href="signin.html">Sign in</a>
+      <a class="btn" href="index.html">Back to the site</a>
+    </div>
+    <div class="fine">No letter by tomorrow? Look in spam, then write to owner@luminousworksllc.com</div>
+  </div>
+  <script>
+    // Reaching this page without ?paid=1 means someone opened it directly.
+    if (!/[?&]paid=1/.test(location.search)) document.getElementById('paidLine').textContent = 'If you just paid, you are all set. If not, nothing was charged.';
+  </script>
+</body>
+</html>

@@ -52,6 +52,24 @@ test("renderFacts on nothing is the empty string", () => {
   assert.equal(renderFacts(null), "");
   assert.equal(renderFacts([{ fact: "" }, {}]), "");
 });
+test("renderFacts keeps profile facts ahead of learned ones when the cap is full", () => {
+  const rows = Array.from({ length: MAX_FACTS_IN_PROMPT }, (_, i) => ({ fact: "f" + i, source: "email" }));
+  rows.push({ fact: "Tony is a singer", source: "profile" });
+  const lines = renderFacts(rows).split("\n");
+  assert.equal(lines.length, MAX_FACTS_IN_PROMPT);
+  assert.equal(lines[0], "- Tony is a singer");
+  assert.equal(lines[1], "- f0");
+});
+test("renderFacts ranks profile, then guidance, then the rest, newest first within a tier", () => {
+  const rows = [
+    { fact: "mail fact", source: "email" },
+    { fact: "never go to bed", source: "guidance" },
+    { fact: "Tony is a singer", source: "profile" },
+    { fact: "note fact", source: "obsidian:x.md" },
+    { fact: "never suggest a break", source: "guidance" },
+  ];
+  assert.equal(renderFacts(rows), "- Tony is a singer\n- never go to bed\n- never suggest a break\n- mail fact\n- note fact");
+});
 test("the extraction prompt demands durable facts and nothing invented", () => {
   assert.match(EXTRACT_PROMPT, /WILL STILL MATTER WEEKS LATER/);
   assert.match(EXTRACT_PROMPT, /never invent/);

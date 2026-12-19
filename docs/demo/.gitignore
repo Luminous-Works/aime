@@ -1,0 +1,8 @@
+# Working artifacts: raw frames, intermediate renders, audio checks.
+frames/
+frames2/
+build/*.mp4
+build/*.png
+build/*.txt
+build/*.wav
+build/*-marks.json

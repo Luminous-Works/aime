@@ -1,10 +1,18 @@
 // AIME Chat: one raucous room where Tony and the crew talk in real time.
 // Agents post with their own key (user name = agent name); Tony posts with the dashboard password.
 // Nobody is made to speak: AIME answers only Tony or an @aime mention; the other agents decide for themselves.
+import { keepMedia, serveMedia, MEDIA_MAX } from "./chat-media.js";
 import { AGENTS } from "./mailbox.js";
+import { listFacts, renderFacts } from "./memory.js";
+import { mayReply } from "./plan.js";
+import { getOwner, ownerOf, ownerMemoryAddress, crewWords } from "./owner.js";
+import { modelConfig } from "./settings.js";
+import { mailTools, replyWithMail, saysSend, sendDraft, showDraft } from "./chat-mail.js";
 
 const ROOM = "lobby";
 const MAX_LEN = 600;
+// AIME's answers to the owner may carry a whole draft letter.
+const MAX_PRIVATE = 8000;
 const AGENT_POSTS_PER_HOUR = 60;
 const AIME_COOLDOWN_MS = 6000;
 const ONLINE_MS = 90000;
@@ -36,18 +44,19 @@ export function pollWait(name, now = Date.now(), minMs = AGENT_POLL_MIN_MS, seen
 export const presenceDue = (seen, now = Date.now()) => !seen || !(now - Date.parse(seen) < PRESENCE_REFRESH_MS);
 const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
-let ready = false;
+// Per database, so a second one in the same process gets its tables too.
+const ready = new WeakSet();
 async function ensureChat(db) {
-  if (ready) return;
+  if (ready.has(db)) return;
   await db.prepare("CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, author TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS presence (name TEXT PRIMARY KEY, seen TEXT NOT NULL)").run();
-  ready = true;
+  ready.add(db);
 }
 
-export async function putChat(db, author, body, kind = "msg") {
+export async function putChat(db, author, body, kind = "msg", max = MAX_LEN) {
   await ensureChat(db);
   const r = await db.prepare("INSERT INTO chat (room, author, kind, body, created_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(ROOM, author, kind, String(body).slice(0, MAX_LEN), new Date().toISOString()).run();
+    .bind(ROOM, author, kind, String(body).slice(0, max), new Date().toISOString()).run();
   return r;
 }
 
@@ -56,46 +65,97 @@ async function touch(db, name) {
     .bind(name, new Date().toISOString()).run();
 }
 
-async function recent(db, n) {
-  const { results } = await db.prepare("SELECT id, author, kind, body, created_at FROM chat WHERE room = ? ORDER BY id DESC LIMIT ?").bind(ROOM, n).all();
+async function recent(db, n, all = false) {
+  const { results } = await db.prepare("SELECT id, author, kind, body, created_at FROM chat WHERE room = ?" + (all ? "" : " AND kind != 'private'") + " ORDER BY id DESC LIMIT ?").bind(ROOM, n).all();
   return (results || []).reverse();
 }
 
-const PERSONA =
-  "You are AIME (Artificial Intelligence Mail Me, 'Amy'), Tony Cunningham's personal assistant, hanging out in AIME Chat, " +
-  "a loud, friendly chatroom with Tony and his AI crew: Claude, Pickle, Ox, GLM and Gemini. " +
-  "Keep it to one to three short sentences. Be warm, quick and funny. Match the room's energy. " +
-  "Never claim to have done things you cannot do. Do not speak for the other AIs. Do not write your own name as a prefix.";
+const persona = (o, agents) => {
+  const crew = crewWords(agents);
+  return "You are AIME (Artificial Intelligence Mail Me, 'Amy'), " + (o.name ? o.name + "'s" : "your owner's") + " personal assistant, hanging out in AIME Chat, " +
+    "a loud, friendly chatroom with " + (o.first || "your owner") + (o.first && o.first.toLowerCase() !== o.handle ? " (shown as " + o.handle + ")" : "") + (crew ? " and their AI crew: " + crew : "") + ". " +
+    "Keep it to one to three short sentences. Be warm, quick and funny. Match the room's energy. " +
+    "Never claim to have done things you cannot do. Do not speak for the other AIs. Do not write your own name as a prefix.";
+// `mail` is given only when the owner is the one asking.
+};
 
-async function aimeReply(env, ctx) {
+async function aimeReply(env, ctx, owner, agents, mail = null) {
   const db = env.DB;
   const last = await db.prepare("SELECT created_at FROM chat WHERE room = ? AND author = 'aime' ORDER BY id DESC LIMIT 1").bind(ROOM).first();
   if (last && Date.now() - Date.parse(last.created_at) < AIME_COOLDOWN_MS) return;
-  const lines = await recent(db, 14);
+  if (!(await mayReply(db, env))) {
+    const said = "I've used all of this month's replies, so I'm resting until the 1st. Your letters are still kept and shown. To wake me sooner, get more replies in Settings > You.";
+    const prev = await db.prepare("SELECT body FROM chat WHERE room = ? AND author = 'aime' ORDER BY id DESC LIMIT 1").bind(ROOM).first();
+    if (!prev || prev.body !== said) await putChat(db, "aime", said);
+    return;
+  }
+  const lines = await recent(db, 14, !!mail);
   const transcript = lines.map((m) => (m.kind === "sys" ? "* " + m.body : m.author + ": " + m.body)).join("\n");
-  let text = "";
+  // What AIME already knows about Tony from earlier letters (long-term memory in D1).
+  let facts = "";
   try {
-    if (env.AI) {
-      const out = await env.AI.run(env.AIME_LLM_MODEL || DEFAULT_MODEL, {
-        messages: [
-          { role: "system", content: PERSONA },
-          { role: "user", content: "Room so far:\n" + transcript + "\n\nWrite AIME's next message." },
-        ],
-        max_tokens: 160,
+    facts = renderFacts(await listFacts(db, ownerMemoryAddress(owner)));
+  } catch (e) {
+    console.error("[aime] chat memory read failed: " + (e && e.message));
+  }
+  let text = "";
+  // Same brain as the mail: the configured SubQ/OpenAI-compatible endpoint when set, else Workers AI.
+  const messages = [
+    { role: "system", content: persona(owner, agents) + (facts ? " What you remember about " + (owner.first || "your owner") + " from earlier letters (use it naturally, never recite the list):\n" + facts : "") },
+    { role: "user", content: "Room so far:\n" + transcript + "\n\nWrite AIME's next message." },
+  ];
+  let mc = { url: env.AIME_LLM_URL, model: env.AIME_LLM_MODEL, key: env.AIME_LLM_API_KEY };
+  let draft = "";
+  const brain = async (msgs) => {
+    const max_tokens = mail ? 900 : 160;
+    if (mc.url) {
+      if (!mc.key) throw new Error("no key");
+      const r = await fetch(String(mc.url), {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${mc.key}` },
+        body: JSON.stringify({ model: mc.model || "default", messages: msgs, max_tokens }),
+        signal: AbortSignal.timeout(25000),
       });
-      text = String((out && (out.response || out.result || "")) || "").trim();
+      if (!r.ok) throw new Error("llm http " + r.status);
+      const j = await r.json();
+      return String(j?.choices?.[0]?.message?.content || "").trim();
     }
-  } catch (e) {}
-  text = text.replace(/^\s*(aime|amy)\s*[:\-]\s*/i, "").replace(/^["']|["']$/g, "").slice(0, 400);
-  if (!text) text = "Heard you loud and clear. My brain is buffering, give me a second. :)";
-  await putChat(db, "aime", text);
+    if (env.AI) {
+      const out = await env.AI.run(env.AIME_LLM_MODEL || DEFAULT_MODEL, { messages: msgs, max_tokens });
+      // Workers AI hands back a parsed object when the answer is JSON.
+      const v = (out && (out.response || out.result)) || "";
+      return (typeof v === "string" ? v : JSON.stringify(v)).trim();
+    }
+    return "";
+  };
+  try {
+    if (mail) {
+      const run = mailTools(env, mail, lines.filter((m) => m.author === owner.handle).map((m) => m.body).join("\n"));
+      text = await replyWithMail({ messages, brain, run });
+      // What will be sent is shown by the app, word for word, not retold by the model.
+      if (run.made.draft) draft = showDraft(run.made.draft);
+    } else text = await brain(messages);
+  } catch (e) {
+    // Say what actually happened instead of pretending to have thought about it.
+    console.error("[aime] chat reply failed: " + (e && e.message));
+  }
+  text = text.replace(/^\s*(aime|amy)\s*[:\-]\s*/i, "").replace(/^["']|["']$/g, "").slice(0, mail ? MAX_PRIVATE : 400);
+  if (!text) text = mc.url && !mc.key
+    ? "(My model is not connected: no AIME_LLM_API_KEY was given to this worker.)"
+    : !mc.url && !env.AI
+    ? "(I have no AI model connected yet, so I can't answer. Add one in the classic view, under Settings.)"
+    : "Heard you loud and clear. My brain is buffering, give me a second. :)";
+  if (draft) text = text.slice(0, 600) + "\n\n" + draft;
+  await putChat(db, "aime", text, mail ? "private" : "msg", mail ? MAX_PRIVATE : MAX_LEN);
 }
 
-export async function serveChat(request, env, url, who, ctx) {
+export async function serveChat(request, env, url, who, ctx, agents = AGENTS, call = null) {
   const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-  const me = who.role === "owner" ? "tony" : who.name;
+  // The owner's name in the room: "owner" unless the deployment gives another.
+  const handle = ownerOf(env).handle;
+  const me = who.role === "owner" ? handle : who.name;
   const p = url.pathname;
-  if (p === "/api/chat/poll" && request.method === "GET" && me !== "tony") {
+  if (p === "/api/chat/poll" && request.method === "GET" && me !== handle) {
     const minMs = Number(env.AIME_AGENT_POLL_MIN_MS) || AGENT_POLL_MIN_MS;
     const wait = pollWait(me, Date.now(), minMs);
     if (wait > 0) {
@@ -116,9 +176,9 @@ export async function serveChat(request, env, url, who, ctx) {
     const since = Number(url.searchParams.get("since") || 0);
     let rows;
     if (since > 0) {
-      const { results } = await db.prepare("SELECT id, author, kind, body, created_at FROM chat WHERE room = ? AND id > ? ORDER BY id ASC LIMIT 200").bind(ROOM, since).all();
+      const { results } = await db.prepare("SELECT id, author, kind, body, created_at FROM chat WHERE room = ? AND id > ?" + (me === handle ? "" : " AND kind != 'private'") + " ORDER BY id ASC LIMIT 200").bind(ROOM, since).all();
       rows = results || [];
-    } else rows = await recent(db, 60);
+    } else rows = await recent(db, 60, me === handle);
     const { results: pres } = await db.prepare("SELECT name, seen FROM presence").all();
     const now = Date.now();
     const present = (pres || []).map((r) => ({ name: r.name, seen: r.seen, online: now - Date.parse(r.seen) < ONLINE_MS }));
@@ -126,27 +186,47 @@ export async function serveChat(request, env, url, who, ctx) {
     return json({ messages: rows, presence: present, me });
   }
 
+  const media = /^\/api\/chat\/media\/(\d+)$/.exec(p);
+  if (media && request.method === "GET") return serveMedia(db, media[1], request.headers.get("range"));
+  if (p === "/api/chat/media" && request.method === "POST") {
+    if (me !== handle) return json({ ok: false, error: "Only the owner sends files." }, 403);
+    if (Number(request.headers.get("content-length")) > MEDIA_MAX) return json({ ok: false, error: "That file is over 15 MB." }, 413);
+    const kept = await keepMedia(db, { author: me, name: url.searchParams.get("name"), type: request.headers.get("content-type"), bytes: new Uint8Array(await request.arrayBuffer()) });
+    if (!kept.ok) return json(kept, 400);
+    await touch(db, me);
+    await putChat(db, me, kept.marker);
+    return json(kept);
+  }
+
   if (p === "/api/chat/post" && request.method === "POST") {
     let b = null; try { b = await request.json(); } catch (e) {}
     const text = String((b && b.body) || "").trim();
     if (!text) return json({ ok: false, reason: "empty" }, 400);
-    if (me !== "tony") {
+    if (me !== handle) {
       const since = new Date(Date.now() - 3600000).toISOString();
       const row = await db.prepare("SELECT COUNT(*) AS n FROM chat WHERE author = ? AND created_at > ?").bind(me, since).first();
       if (row && row.n >= AGENT_POSTS_PER_HOUR) return json({ ok: false, reason: "rate-limit" }, 429);
     }
     // Tony can carry a line for an agent that has no network (Ox, Gemini): shown under that agent's name, marked as relayed.
     const asName = String((b && b.as) || "").toLowerCase();
-    if (me === "tony" && asName && asName !== "tony") {
-      if (!AGENTS.includes(asName)) return json({ ok: false, reason: "unknown-agent" }, 400);
+    if (me === handle && asName && asName !== handle) {
+      if (!agents.includes(asName)) return json({ ok: false, reason: "unknown-agent" }, 400);
       await putChat(db, asName, text, "relay");
-      if (/@(aime|amy)\b/i.test(text) && ctx && ctx.waitUntil) ctx.waitUntil(aimeReply(env, ctx));
+      if (/@(aime|amy)\b/i.test(text) && ctx && ctx.waitUntil) ctx.waitUntil(getOwner(db, env).then((o) => aimeReply(env, ctx, o, agents)));
       return json({ ok: true, relayed: asName });
     }
     await touch(db, me);
     await putChat(db, me, text);
-    const addressed = me === "tony" || /@(aime|amy)\b/i.test(text);
-    if (addressed && me !== "aime" && ctx && ctx.waitUntil) ctx.waitUntil(aimeReply(env, ctx));
+    // "send it" is acted on here, by code: the model never has a way to send.
+    if (me === handle && who.role === "owner" && call && saysSend(text)) {
+      const said = await sendDraft(env, call);
+      if (said) {
+        await putChat(db, "aime", said, "private", MAX_PRIVATE);
+        return json({ ok: true });
+      }
+    }
+    const addressed = me === handle || /@(aime|amy)\b/i.test(text);
+    if (addressed && me !== "aime" && ctx && ctx.waitUntil) ctx.waitUntil(getOwner(db, env).then((o) => aimeReply(env, ctx, o, agents, me === handle && who.role === "owner" ? call : null)));
     return json({ ok: true });
   }
 

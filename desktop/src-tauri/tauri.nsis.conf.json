@@ -1,0 +1,63 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AIME Desktop",
+  "version": "0.1.1",
+  "identifier": "com.luminousworks.aime.desktop",
+  "build": {
+    "frontendDist": "../src"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "AIME Desktop",
+        "width": 1120,
+        "height": 760,
+        "minWidth": 420,
+        "minHeight": 360,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "category": "Productivity",
+    "shortDescription": "Your AIME mail assistant, in a native window.",
+    "longDescription": "AIME Desktop wraps your AIME server's dashboard in a native window with a tray icon and notifications for new mail.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../legal/EULA.md": "legal/EULA.md",
+      "../legal/EULA.txt": "legal/EULA.txt",
+      "../legal/eula.html": "legal/eula.html",
+      "aime-server/src": "aime-server/src",
+      "aime-server/scripts": "aime-server/scripts",
+      "aime-server/node_modules": "aime-server/node_modules",
+      "aime-server/wrangler.jsonc": "aime-server/wrangler.jsonc",
+      "aime-server/package.json": "aime-server/package.json",
+      "aime-server/package-lock.json": "aime-server/package-lock.json",
+      "aime-server/schema.sql": "aime-server/schema.sql",
+      "aime-server/STAGED.txt": "aime-server/STAGED.txt"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "nsis/eula.nsh",
+        "template": "nsis/eula-page.nsi"
+      }
+    }
+  }
+}
