@@ -14,6 +14,7 @@ import { listAccounts, readFromAccount, sendFromAccount, parseMessages } from ".
 import { gather, ensureDesk, addressOf } from "./desk.js";
 import { roster } from "./settings.js";
 import { letterSent } from "./alerts.js";
+import { allSignatures, setSignature, signed } from "./signatures.js";
 
 export const MAX_STEPS = 5;
 const LIST_MAX = 25;
@@ -26,6 +27,8 @@ const HOW = [
   '{"tool":"contact_add","args":{"email":"a@b.com","name":"Full Name","org":"company","notes":"phone, role, anything else","top_priority":true}} - add a contact or change one. top_priority true means their mail is always urgent; leave it out unless the owner says how important they are',
   '{"tool":"contact_list","args":{}} - everyone in the address book, top priority first',
   "The address book is what the owner calls their contacts.",
+  '{"tool":"signature_set","args":{"account":"name","body":"the signature, with line breaks"}} - save the signature the owner gives for a mailbox',
+  "mail_draft puts the mailbox's saved signature under the letter, so do not repeat it.",
   "You have this access now. Earlier lines in the room where you said you could not see the inbox or address book are out of date: do not repeat them, use the tools. " +
   '{"tool":"mail_draft","args":{"account":"name","to":"a@b.com","subject":"...","body":"...","reply_to_id":"id of the letter answered, if any"}} - keep a draft, ready to send',
   "Rules: look before you answer anything about mail, never guess what a letter says. " +
@@ -146,6 +149,14 @@ export function mailTools(env, call, ownerSaid = "") {
       return (results || []).map(contactLine).join("\n") || "The address book is empty.";
     },
   };
+  run.signature_set = async ({ account, body }) => {
+    const a = (await accounts()).find((x) => x.name === String(account || "").toLowerCase());
+    if (!a || a.kind === "crew") return "Not saved: name one of the owner's mailboxes.";
+    // A signature goes out on every letter, so only the owner may ask for one.
+    if (!/signature|sign[- ]off/.test(words)) return "Not saved: the owner has not asked to change a signature.";
+    const r = await setSignature(env.DB, a.name, body);
+    return r.signature ? `Saved for ${a.name}:\n${r.signature}` : `Removed the signature for ${a.name}.`;
+  };
   run.mail_draft = async ({ account, to, subject, body, reply_to_id }) => {
     const a = (await accounts()).find((x) => x.name === String(account || "").toLowerCase());
     if (!a || !a.send_tool || a.kind === "crew") return "Not drafted: name one of the owner's mailboxes that can send.";
@@ -153,9 +164,10 @@ export function mailTools(env, call, ownerSaid = "") {
     if (!EMAIL.test(addr)) return "Not drafted: give one email address.";
     await ensureDesk(env.DB);
     if (!seen.has(addr) && !(await env.DB.prepare("SELECT addr FROM address_book WHERE addr = ?").bind(addr).first())) return "Not drafted: that address is not a sender, in the address book or from the owner.";
-    const text = String(body || "").trim();
+    let text = String(body || "").trim();
     if (!text) return "Not drafted: the letter is empty.";
     if (text.length > 6000) return "Not drafted: keep the letter under 6000 characters.";
+    text = signed(text, (await allSignatures(env.DB))[a.name]);
     let inReplyTo = "";
     if (reply_to_id && a.read_tool) {
       const r = await readFromAccount(env.DB, a, call, { id: reply_to_id, read: a.read_tool });

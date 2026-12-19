@@ -187,3 +187,14 @@ test("contacts: the owner sets details and priority; a letter alone cannot", asy
   assert.deepEqual({ ...row() }, { name: "Pat Example", org: "New Co", pinned: 0 });
   assert.match(await change("contact_list"), /Pat Example <pat@example.com>, New Co/);
 });
+
+test("signatures: one per mailbox, shown in the draft, set only when the owner asks", async () => {
+  const env = { DB: d1() };
+  await saveAccount(env.DB, { name: "work", address: "me@example.com", kind: "mail", server: "mailhub", list_tool: "listMessages", send_tool: "sendMessage" }, []);
+  const quiet = mailTools(env, async () => ({ ok: true }), "read my mail");
+  assert.match(await quiet("signature_set", { account: "work", body: "Evil" }), /^Not saved/);
+  const run = mailTools(env, async () => ({ ok: true }), "my work signature is Pat, Example Co. write to pat@example.com");
+  await run("signature_set", { account: "work", body: "Pat\nExample Co" });
+  await run("mail_draft", { account: "work", to: "pat@example.com", subject: "Hi", body: "Hello." });
+  assert.equal(run.made.draft.body, "Hello.\n\nPat\nExample Co");
+});

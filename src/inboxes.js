@@ -7,6 +7,7 @@
 // here: Gmail's lives in the gateway's .env (EMAIL_ADDRESS / EMAIL_PASSWORD),
 // Proton's in a Proton Bridge or a Proton API key held by a Worker secret.
 
+import { allSignatures, setSignature } from "./signatures.js";
 import { letterSent } from "./alerts.js";
 
 const CREW_KINDS = "crew";
@@ -226,6 +227,13 @@ export async function serveInboxes(request, env, url, who, agents = [], call) {
   if (p.startsWith("/api/inboxes/") && request.method === "DELETE") {
     if (!owner) return json({ error: "owner only" }, 403);
     return json(await removeAccount(env.DB, decodeURIComponent(p.slice("/api/inboxes/".length))));
+  }
+  if (p === "/api/inboxes/signatures") {
+    if (!owner) return json({ error: "owner only" }, 403);
+    if (request.method === "GET") return json({ signatures: await allSignatures(env.DB) });
+    const body = await request.json().catch(() => ({}));
+    const r = await setSignature(env.DB, body.name, body.body);
+    return json(r, r.ok ? 200 : 400);
   }
   if (p === "/api/inboxes/messages" && request.method === "GET") {
     const name = url.searchParams.get("name") || who.name || "";
