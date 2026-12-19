@@ -34,7 +34,7 @@ export function initRequest(id = ++seq) {
   return rpc(id, "initialize", {
     protocolVersion: MCP_PROTOCOL_VERSION,
     capabilities: {},
-    clientInfo: { name: "AIME", version: "0.1.0" },
+    clientInfo: { name: "AIME", version: "0.1.1" },
   });
 }
 

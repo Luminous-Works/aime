@@ -401,7 +401,7 @@ export default {
     // check) still gets it - the page sends the token for everything after.
     // Answered before any database read, so it is as fast as the server.
     if (url.pathname === "/shell") {
-      const version = typeof __AIME_VERSION__ === "string" ? __AIME_VERSION__ : "0.1.0";
+      const version = typeof __AIME_VERSION__ === "string" ? __AIME_VERSION__ : "0.1.1";
       return new Response(renderConsole("", version, ownerOf(env), rosterOf(env)), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
       });
@@ -442,7 +442,7 @@ export default {
       try { mc = await modelConfig(env.DB, env); } catch (e) {}
       const brain = mc.url ? (mc.model || "custom endpoint") : "Workers AI";
       // One source of truth for the version: package.json, injected at build time by wrangler.
-      const version = typeof __AIME_VERSION__ === "string" ? __AIME_VERSION__ : "0.1.0";
+      const version = typeof __AIME_VERSION__ === "string" ? __AIME_VERSION__ : "0.1.1";
       return new Response(url.pathname === "/classic" ? renderDashboard() : renderConsole(brain, version, { ...(await getOwner(env.DB, env)), hosted: hosted(env) }, await roster(env.DB, env)), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
       });

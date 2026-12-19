@@ -1,6 +1,6 @@
 [package]
 name = "aime-desktop"
-version = "0.1.0"
+version = "0.1.1"
 description = "AIME Desktop - a native window, tray icon and notifications for your AIME server"
 edition = "2021"
 
