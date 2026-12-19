@@ -184,7 +184,9 @@ export async function serveChat(request, env, url, who, ctx, agents = AGENTS, ca
   const me = who.role === "owner" ? handle : who.name;
   const p = url.pathname;
   if (p === "/api/chat/poll" && request.method === "GET" && me !== handle) {
-    const minMs = Number(env.AIME_AGENT_POLL_MIN_MS) || AGENT_POLL_MIN_MS;
+    // The slow limit protects a hosted room. On the owner's own computer it only gets in the way.
+    const here = url.hostname === "127.0.0.1" || url.hostname === "localhost";
+    const minMs = Number(env.AIME_AGENT_POLL_MIN_MS) || (here ? 3000 : AGENT_POLL_MIN_MS);
     const wait = pollWait(me, Date.now(), minMs);
     if (wait > 0) {
       return new Response(JSON.stringify({ ok: false, reason: "poll-too-fast", retryAfterSeconds: wait }), {
@@ -275,6 +277,8 @@ export async function serveChat(request, env, url, who, ctx, agents = AGENTS, ca
       })());
       return json({ ok: true });
     }
+    // @sonny is for the owner's own Claude Code session (scripts/aime-mcp.mjs): the two here wait.
+    if (me === handle && /@sonny\b/i.test(text) && !/@(aime|amy|claude)\b/i.test(text)) return json({ ok: true });
     const addressed = me === handle || /@(aime|amy)\b/i.test(text);
     if (addressed && me !== "aime" && ctx && ctx.waitUntil) {
       const owns = me === handle && who.role === "owner";
