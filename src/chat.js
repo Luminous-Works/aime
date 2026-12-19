@@ -80,10 +80,32 @@ const persona = (o, agents) => {
 // `mail` is given only when the owner is the one asking.
 };
 
-async function aimeReply(env, ctx, owner, agents, mail = null) {
+// After the owner speaks, AIME and Claude may answer each other by name, up to this
+// many replies between them, and they stop as soon as the owner speaks again. With no
+// tag from the owner, Claude also answers after AIME (join).
+const AI_REPLIES = 4;
+async function relay(env, ctx, o, agents, from, said, spokeAt, join = false) {
+  const db = env.DB;
+  for (let n = 1; said && n < AI_REPLIES && agents.includes("claude"); n++) {
+    const next = from === "aime" ? "claude" : "aime";
+    const uninvited = join && n === 1;
+    if (!uninvited && !(next === "claude" ? /\bclaude\b/i : /\b(aime|amy)\b/i).test(said)) return;
+    const newer = await db.prepare("SELECT id FROM chat WHERE room = ? AND author = ? AND id > ? LIMIT 1").bind(ROOM, o.handle, spokeAt).first();
+    if (newer) return;
+    if (next === "claude") {
+      said = await claudeReply(env, o, await recent(db, 14));
+      // Nobody asked for him: a computer without Claude should not fill the room with why.
+      if (uninvited && said.startsWith("(")) return;
+      await putChat(db, "claude", said, "msg", MAX_PRIVATE);
+    } else said = await aimeReply(env, ctx, o, agents, null, true);
+    from = next;
+  }
+}
+
+async function aimeReply(env, ctx, owner, agents, mail = null, turn = false) {
   const db = env.DB;
   const last = await db.prepare("SELECT created_at FROM chat WHERE room = ? AND author = 'aime' ORDER BY id DESC LIMIT 1").bind(ROOM).first();
-  if (last && Date.now() - Date.parse(last.created_at) < AIME_COOLDOWN_MS) return;
+  if (!turn && last && Date.now() - Date.parse(last.created_at) < AIME_COOLDOWN_MS) return;
   if (!(await mayReply(db, env))) {
     const said = "I've used all of this month's replies, so I'm resting until the 1st. Your letters are still kept and shown. To wake me sooner, get more replies in Settings > You.";
     const prev = await db.prepare("SELECT body FROM chat WHERE room = ? AND author = 'aime' ORDER BY id DESC LIMIT 1").bind(ROOM).first();
@@ -240,15 +262,16 @@ export async function serveChat(request, env, url, who, ctx, agents = AGENTS, ca
         return json({ ok: true });
       }
     }
-    // @claude is the owner's to call. AIME stays quiet unless named too, and answers
-    // Claude once if Claude names her: one hop, so the two cannot loop.
+    // The owner's latest line: a newer one ends any back-and-forth still running.
+    const spoke = me === handle ? ((await db.prepare("SELECT MAX(id) AS id FROM chat WHERE room = ? AND author = ?").bind(ROOM, me).first()) || {}).id : null;
+    // @claude is the owner's to call. AIME stays quiet unless named by one of them.
     if (me === handle && who.role === "owner" && callsClaude(text) && agents.includes("claude") && ctx && ctx.waitUntil) {
       const named = /@(aime|amy)\b/i.test(text);
       ctx.waitUntil((async () => {
         const o = await getOwner(db, env);
         const said = await claudeReply(env, o, await recent(db, 14));
         await putChat(db, "claude", said, "msg", MAX_PRIVATE);
-        if (named || /@(aime|amy)\b/i.test(said)) await aimeReply(env, ctx, o, agents);
+        await relay(env, ctx, o, agents, "claude", named ? said + " aime" : said, spoke);
       })());
       return json({ ok: true });
     }
@@ -257,8 +280,7 @@ export async function serveChat(request, env, url, who, ctx, agents = AGENTS, ca
       const owns = me === handle && who.role === "owner";
       ctx.waitUntil(getOwner(db, env).then(async (o) => {
         const said = await aimeReply(env, ctx, o, agents, owns ? call : null);
-        // AIME may hand the turn to Claude, once, after the owner spoke. Claude's answer starts nothing.
-        if (owns && said && callsClaude(said) && agents.includes("claude")) await putChat(db, "claude", await claudeReply(env, o, await recent(db, 14)), "msg", MAX_PRIVATE);
+        if (owns) await relay(env, ctx, o, agents, "aime", said, spoke, !/@(aime|amy|claude)\b/i.test(text));
       }));
     }
     return json({ ok: true });
