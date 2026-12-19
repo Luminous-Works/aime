@@ -16,6 +16,7 @@
 // Environment: AIME_ADMIN_TOKEN, AIME_MAIL_KEY (32 bytes, hex).
 // Run: node scripts/mail-hub.mjs --port 7932 --data <folder>
 
+import { askClaudeCode } from "./claude-code.mjs";
 import http from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { resolveMx } from "node:dns/promises";
@@ -86,6 +87,7 @@ export function createHub({ data, key, imapOptions = {}, mxOf = resolveMx } = {}
   };
   async function handle(path, b) {
     if (path === "/open") return openInBrowser(b.url);
+    if (path === "/claude") return askClaudeCode(b);
     const about = /^\/secret\/(set|get|forget|list)$/.exec(path);
     if (about) return secret[about[1]](b);
     return mail.handle(path, b);

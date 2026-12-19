@@ -7,6 +7,7 @@ import { listFacts, renderFacts } from "./memory.js";
 import { mayReply } from "./plan.js";
 import { getOwner, ownerOf, ownerMemoryAddress, crewWords } from "./owner.js";
 import { modelConfig } from "./settings.js";
+import { claudeReply, callsClaude } from "./chat-claude.js";
 import { mailTools, replyWithMail, saysSend, sendDraft, showDraft } from "./chat-mail.js";
 
 const ROOM = "lobby";
@@ -224,6 +225,18 @@ export async function serveChat(request, env, url, who, ctx, agents = AGENTS, ca
         await putChat(db, "aime", said, "private", MAX_PRIVATE);
         return json({ ok: true });
       }
+    }
+    // @claude is the owner's to call. AIME stays quiet unless named too, and answers
+    // Claude once if Claude names her: one hop, so the two cannot loop.
+    if (me === handle && who.role === "owner" && callsClaude(text) && agents.includes("claude") && ctx && ctx.waitUntil) {
+      const named = /@(aime|amy)\b/i.test(text);
+      ctx.waitUntil((async () => {
+        const o = await getOwner(db, env);
+        const said = await claudeReply(env, o, await recent(db, 14));
+        await putChat(db, "claude", said, "msg", MAX_PRIVATE);
+        if (named || /@(aime|amy)\b/i.test(said)) await aimeReply(env, ctx, o, agents);
+      })());
+      return json({ ok: true });
     }
     const addressed = me === handle || /@(aime|amy)\b/i.test(text);
     if (addressed && me !== "aime" && ctx && ctx.waitUntil) ctx.waitUntil(getOwner(db, env).then((o) => aimeReply(env, ctx, o, agents, me === handle && who.role === "owner" ? call : null)));

@@ -18,8 +18,8 @@ export const AGENT_NAME = /^[a-z][a-z0-9_-]{0,23}$/;
 export const DEFAULT_AGENTS = ["claude", "pickle", "ox", "glm", "gemini"];
 export const MAX_AGENTS = 16;
 // Keys that are write-only over the API.
-export const SECRET_KEYS = ["llm_key", "voice_key"];
-export const SETTING_KEYS = ["agents", "provider", "llm_url", "llm_model", "llm_key", "voice_id", "voice_key", "owner_name", "owner_email", "owner_company"];
+export const SECRET_KEYS = ["llm_key", "voice_key", "claude_key"];
+export const SETTING_KEYS = ["agents", "provider", "llm_url", "llm_model", "llm_key", "claude_key", "voice_id", "voice_key", "owner_name", "owner_email", "owner_company"];
 
 // Model providers a customer can pick from in Settings. "custom" takes any URL.
 export const PROVIDERS = [
@@ -52,11 +52,12 @@ export function parseAgents(input) {
   return { agents, ignored };
 }
 
-let ready = false;
+// Per database, so a second one in the same process gets its table too.
+const ready = new WeakSet();
 export async function ensureSettings(db) {
-  if (ready || !db) return;
+  if (!db || ready.has(db)) return;
   await db.prepare("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
-  ready = true;
+  ready.add(db);
 }
 
 export async function rawSettings(db) {

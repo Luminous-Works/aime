@@ -239,6 +239,7 @@ export function renderDashboard() {
         <input id="setUrl" placeholder="https://your-provider.example/v1/chat/completions" autocomplete="off">
         <input id="setModel" placeholder="model name exactly as the provider lists it" autocomplete="off">
         <input id="setKey" type="password" placeholder="API key (leave blank to keep the saved one)" autocomplete="off">
+        <input id="setClaudeKey" type="password" placeholder="Anthropic API key, for @claude in chat (leave blank to keep the saved one)" autocomplete="off">
         <div class="srow"><button class="sec" id="saveModel">Save model</button><span class="snote" id="modelNote"></span></div>
       </div>
       <div class="sbox">
@@ -519,6 +520,7 @@ async function loadSettings() {
   if ($('#setModel')) $('#setModel').value = j.llm_model || '';
   if ($('#setVoiceId')) $('#setVoiceId').value = j.voice_id || '';
   if ($('#setKey')) $('#setKey').placeholder = j.llm_key_set ? 'API key saved (leave blank to keep it)' : 'API key';
+  if ($('#setClaudeKey')) $('#setClaudeKey').placeholder = j.claude_key_set ? 'Claude key saved (leave blank to keep it)' : 'Anthropic API key, for @claude in chat';
   if ($('#setVoiceKey')) $('#setVoiceKey').placeholder = j.voice_key_set ? 'Voice key saved (leave blank to keep it)' : 'ElevenLabs API key';
   fillProviders();
   if (j.provider) $('#setProvider').value = j.provider;
@@ -527,13 +529,13 @@ async function loadSettings() {
 async function saveSettings(box, note, btn) {
   const b = {};
   if (box === 'agents') b.agents = $('#setAgents').value;
-  if (box === 'model') { b.provider = $('#setProvider').value; b.llm_url = $('#setUrl').value.trim(); b.llm_model = $('#setModel').value.trim(); const k = $('#setKey').value.trim(); if (k) b.llm_key = k; }
+  if (box === 'model') { b.provider = $('#setProvider').value; b.llm_url = $('#setUrl').value.trim(); b.llm_model = $('#setModel').value.trim(); const k = $('#setKey').value.trim(); if (k) b.llm_key = k; const c = $('#setClaudeKey').value.trim(); if (c) b.claude_key = c; }
   if (box === 'voice') { b.voice_id = $('#setVoiceId').value.trim(); const k = $('#setVoiceKey').value.trim(); if (k) b.voice_key = k; }
   btn.disabled = true;
   try {
     const r = await api('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
     $(note).textContent = r.ok ? 'Saved.' : ('Not saved: ' + (r.error || ''));
-    if (r.ok) { $('#setKey') && ($('#setKey').value = ''); $('#setVoiceKey') && ($('#setVoiceKey').value = ''); await loadSettings(); }
+    if (r.ok) { $('#setKey') && ($('#setKey').value = ''); $('#setClaudeKey') && ($('#setClaudeKey').value = ''); $('#setVoiceKey') && ($('#setVoiceKey').value = ''); await loadSettings(); }
   } catch (e) { $(note).textContent = 'Not saved: ' + e.message; }
   btn.disabled = false;
   setTimeout(() => { $(note).textContent = ''; }, 6000);

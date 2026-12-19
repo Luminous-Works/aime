@@ -3,9 +3,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { claudeReply } from "../src/chat-claude.js";
 import { toolCall, mailTools, replyWithMail, saysSend } from "../src/chat-mail.js";
 import { serveChat, putChat } from "../src/chat.js";
 import { saveAccount } from "../src/inboxes.js";
+import http from "node:http";
+import { setSetting } from "../src/settings.js";
 
 // A D1 look-alike over Node's SQLite.
 function d1() {
@@ -104,4 +107,59 @@ test("answers that quote mail are kept from the crew", async () => {
   assert.doesNotMatch(await bodies({ role: "agent", name: "ox" }), /SECRET/);
   await new Promise((r) => setTimeout(r, 5));
   assert.doesNotMatch(await bodies({ role: "agent", name: "ox" }, 1), /SECRET/);
+});
+
+test("@claude answers on the owner's key, and only for the owner", async () => {
+  const asked = [];
+  const api = http.createServer((q, r) => {
+    let s = "";
+    q.on("data", (d) => (s += d));
+    q.on("end", () => {
+      asked.push({ key: q.headers["x-api-key"], ownKeyOnly: (q.headers["x-api-key"] || q.headers.authorization) === "test-key" || q.headers.authorization === "Bearer test-key", body: JSON.parse(s) });
+      r.setHeader("content-type", "application/json");
+      r.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "end_turn", content: [{ type: "text", text: "Hello room." }], usage: { input_tokens: 1, output_tokens: 1 } }));
+    });
+  });
+  await new Promise((done) => api.listen(0, done));
+  try {
+    const env = { DB: d1(), AIME_CLAUDE_URL: "http://127.0.0.1:" + api.address().port };
+    await setSetting(env.DB, "claude_key", "test-key");
+    await putChat(env.DB, "aime", "SECRET from the inbox", "private");
+    const work = [];
+    const post = async (who) => {
+      const u = new URL("https://x/api/chat/post");
+      await serveChat(new Request(u, { method: "POST", body: JSON.stringify({ body: "@claude hi" }) }), env, u, who, { waitUntil: (p) => work.push(p) }, ["claude"]);
+      await Promise.all(work);
+    };
+    await post({ role: "agent", name: "claude" });
+    assert.equal(asked.length, 0);
+    await post({ role: "owner" });
+    assert.equal(asked.length, 1);
+    assert.equal(asked[0].ownKeyOnly, true);
+    assert.equal(asked[0].body.model, "claude-opus-5-5");
+    assert.doesNotMatch(JSON.stringify(asked[0].body), /SECRET/);
+    assert.equal(env.DB.raw.prepare("SELECT body FROM chat WHERE author = 'claude' AND body = 'Hello room.'").all().length, 1);
+  } finally {
+    api.close();
+  }
+});
+
+test("with no API key, @claude goes to the computer's Claude Code through the helper", async () => {
+  let asked = null;
+  const hub = http.createServer((q, r) => {
+    let s = "";
+    q.on("data", (d) => (s += d));
+    q.on("end", () => { asked = { path: q.url, body: JSON.parse(s) }; r.end('{"ok":true,"text":"From your account."}'); });
+  });
+  await new Promise((done) => hub.listen(0, done));
+  try {
+    const env = { DB: d1(), AIME_ADMIN_TOKEN: "t", AIME_MAILHUB: "http://127.0.0.1:" + hub.address().port };
+    const said = await claudeReply(env, { handle: "tony", first: "Tony" }, [{ author: "tony", body: "@claude hi", kind: "msg" }]);
+    assert.equal(said, "From your account.");
+    assert.equal(asked.path, "/claude");
+    assert.match(asked.body.prompt, /tony: @claude hi/);
+  } finally {
+    hub.closeAllConnections();
+    hub.close();
+  }
 });
