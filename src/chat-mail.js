@@ -13,7 +13,7 @@
 import { listAccounts, readFromAccount, sendFromAccount, parseMessages } from "./inboxes.js";
 import { gather, ensureDesk, addressOf } from "./desk.js";
 import { roster } from "./settings.js";
-import { letterSent } from "./alerts.js";
+import { letterSent, addReminder } from "./alerts.js";
 import { allSignatures, setSignature, signed } from "./signatures.js";
 
 export const MAX_STEPS = 5;
@@ -27,6 +27,7 @@ const HOW = [
   '{"tool":"contact_add","args":{"email":"a@b.com","name":"Full Name","org":"company","notes":"phone, role, anything else","top_priority":true}} - add a contact or change one. top_priority true means their mail is always urgent; leave it out unless the owner says how important they are',
   '{"tool":"contact_list","args":{}} - everyone in the address book, top priority first',
   "The address book is what the owner calls their contacts.",
+  '{"tool":"reminder_set","args":{"email":"a@b.com","subject":"subject of the thread","account":"mailbox","in_hours":72}} - alert the owner when that person writes back in that thread, or after in_hours if they have not. For any other reminder leave out email and account and put what it is about in subject',
   '{"tool":"signature_set","args":{"account":"name","body":"the signature, with line breaks"}} - save the signature the owner gives for a mailbox',
   "mail_draft puts the mailbox's saved signature under the letter, so do not repeat it.",
   "You have this access now. Earlier lines in the room where you said you could not see the inbox or address book are out of date: do not repeat them, use the tools. " +
@@ -36,7 +37,7 @@ const HOW = [
     "When asked to write or answer a letter, ALWAYS use mail_draft: the draft is shown to the owner under your reply, so do not repeat it. " +
     "You do not send: the owner says 'send it' and the app sends the draft shown. If they ask to send and no draft is waiting, make it with mail_draft. You cannot delete or move mail. " +
     "Only say something was added or done when a tool result says so. " +
-    "You act only when the owner speaks to you here: you cannot watch the inbox or message them later, so never promise to ping or remind them. New and urgent mail has its own sounds under Settings > Alerts.",
+    "You cannot write in the room later on your own. To tell them when somebody writes back, or to remind them of something, use reminder_set, and promise it only after it says it is set: the app then alerts them.",
 ].join("\n");
 
 /** The tool call in a model's answer, or null when it is an ordinary reply. */
@@ -149,6 +150,15 @@ export function mailTools(env, call, ownerSaid = "") {
       const { results } = await env.DB.prepare("SELECT addr, name, org, notes, pinned FROM address_book ORDER BY pinned DESC, name, addr LIMIT 100").all();
       return (results || []).map(contactLine).join("\n") || "The address book is empty.";
     },
+  };
+  run.reminder_set = async ({ email, subject, account, in_hours }) => {
+    const hours = Math.min(Math.max(Number(in_hours) || 72, 1), 24 * 90);
+    const peer = email ? addressOf(email) : "";
+    const a = peer ? (await accounts()).find((x) => x.name === String(account || "").toLowerCase()) : null;
+    if (peer && (!a || !String(subject || "").trim())) return "Not set: name the mailbox and the subject of the thread.";
+    const r = await addReminder(env.DB, { kind: peer ? "waiting" : "note", account: a ? a.name : "", peer, subject, due_at: new Date(Date.now() + hours * 3600000).toISOString() });
+    if (!r.ok) return "Not set: " + r.error;
+    return peer ? `Reminder set: the app alerts them when ${peer} writes back on "${subject}", or in ${hours} hours if not.` : `Reminder set for ${hours} hours from now: ${subject}`;
   };
   run.signature_set = async ({ account, body }) => {
     const a = (await accounts()).find((x) => x.name === String(account || "").toLowerCase());

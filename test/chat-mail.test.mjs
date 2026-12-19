@@ -198,3 +198,13 @@ test("signatures: one per mailbox, shown in the draft, set only when the owner a
   await run("mail_draft", { account: "work", to: "pat@example.com", subject: "Hi", body: "Hello." });
   assert.equal(run.made.draft.body, "Hello.\n\nPat\nExample Co");
 });
+
+test("reminders: AIME can wait for an answer, or note something for later", async () => {
+  const env = { DB: d1() };
+  await saveAccount(env.DB, { name: "work", address: "me@example.com", kind: "mail", server: "mailhub", list_tool: "listMessages" }, []);
+  const run = mailTools(env, async () => ({ ok: true }), "ping me when Pat answers");
+  assert.match(await run("reminder_set", { email: "pat@example.com", subject: "Re: Hi", account: "work" }), /^Reminder set: /);
+  assert.match(await run("reminder_set", { subject: "Call the bank", in_hours: 2 }), /^Reminder set for 2 hours/);
+  assert.match(await run("reminder_set", { email: "pat@example.com" }), /^Not set/);
+  assert.deepEqual(env.DB.raw.prepare("SELECT kind FROM reminders ORDER BY id").all().map((r) => r.kind), ["waiting", "note"]);
+});
