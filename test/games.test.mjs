@@ -65,3 +65,24 @@ test("only the model's name is read from the owner's Codex settings", async () =
   writeFileSync(f, 'model = "gpt-x.1"\n[other]\nmodel = "nope"\n');
   assert.equal(ownersModel(f), "gpt-x.1");
 });
+
+test("checkers in the Game Room, and an added model answers in the chat when tagged", async () => {
+  const env = { DB: d1() }, work = [];
+  const server = http.createServer((q, r) => { q.on("data", () => {}); q.on("end", () => { r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ choices: [{ message: { content: "1 - let's go" } }] })); }); });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  const hit = async (path, body) => { const u = new URL("http://localhost/api/chat/" + path); return (await serveChat(new Request(u, body ? { method: "POST", body: JSON.stringify(body) } : {}), env, u, { role: "owner" }, { waitUntil: (p) => work.push(p) }, [])).json(); };
+  await hit("game/model", { name: "qwen", url: `http://127.0.0.1:${server.address().port}/v1`, model: "q" });
+  const made = (await hit("game/new", { kind: "checkers", x: "qwen", o: "you" })).game;
+  assert.equal(made.kind, "checkers");
+  const moved = (await hit("game/step", {})).game;
+  assert.equal(moved.turn, "o");
+  assert.notEqual(moved.board, made.board);
+  assert.equal((await hit("game/move", { path: moved.legal[0] })).game.turn, "x");
+  await hit("post", { body: "@qwen say hi" });
+  await Promise.all(work);
+  server.close();
+  const rows = env.DB.raw.prepare("SELECT author, body FROM chat WHERE kind = 'msg' ORDER BY id").all();
+  assert.deepEqual(rows.map((r) => r.author).slice(-2), [rows[rows.length - 2].author, "qwen"]);
+  assert.ok(!rows.some((r) => r.author === "aime"));
+  assert.ok((await hit("poll?since=0")).presence.some((p) => p.name === "qwen" && p.online));
+});

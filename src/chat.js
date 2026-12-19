@@ -10,6 +10,7 @@ import { modelConfig } from "./settings.js";
 import { claudeReply, callsClaude } from "./chat-claude.js";
 import { mailTools, replyWithMail, saysSend, sendDraft, showDraft } from "./chat-mail.js";
 import { serveGame } from "./games.js";
+import { guests, tagged, chatPrompt } from "./guests.js";
 
 const ROOM = "lobby";
 const MAX_LEN = 600;
@@ -238,6 +239,10 @@ export async function serveChat(request, env, url, who, ctx, agents = AGENTS, ca
       if (at < 0) present.push(row);
       else present[at] = row;
     }
+    // Codex and the owner's own models answer when tagged, so they are here too.
+    if (me === handle) for (const g of await guests(env)) {
+      if (!present.some((r) => r.name === g.name && r.online)) present.push({ name: g.name, seen: new Date().toISOString(), online: true });
+    }
     return json({ messages: rows, presence: present, me });
   }
 
@@ -286,6 +291,14 @@ export async function serveChat(request, env, url, who, ctx, agents = AGENTS, ca
         return json({ ok: true });
       }
     }
+    // The owner tags Codex or one of their own models: it answers, reading what the crew reads.
+    const called = me === handle && who.role === "owner" && ctx && ctx.waitUntil ? tagged(text, await guests(env)) : [];
+    for (const g of called) ctx.waitUntil((async () => {
+      const o = await getOwner(db, env);
+      const said = await g.ask(chatPrompt(g.name, o, await recent(db, 14)));
+      await putChat(db, g.name, said.slice(0, MAX_PRIVATE), "msg", MAX_PRIVATE);
+    })());
+    if (called.length && !/@(aime|amy|claude)\b/i.test(text)) return json({ ok: true });
     // The owner's latest line: a newer one ends any back-and-forth still running.
     const spoke = me === handle ? ((await db.prepare("SELECT MAX(id) AS id FROM chat WHERE room = ? AND author = ?").bind(ROOM, me).first()) || {}).id : null;
     // @claude is the owner's to call. AIME stays quiet unless named by one of them.
