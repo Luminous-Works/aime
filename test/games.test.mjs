@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { serveChat } from "../src/chat.js";
 import { aimeMove, winner } from "../src/games.js";
@@ -54,4 +57,11 @@ test("a model the owner adds gets a seat, moves through its own address, and its
   server.close();
   assert.equal(g.board, "....X....");
   assert.deepEqual([asked[0].url, asked[0].auth, asked[0].body.model], ["/v1/chat/completions", "Bearer test-key", "qwen3"]);
+});
+
+test("only the model's name is read from the owner's Codex settings", async () => {
+  const { ownersModel } = await import("../scripts/codex.mjs");
+  const f = join(mkdtempSync(join(tmpdir(), "aime-test-")), "config.toml");
+  writeFileSync(f, 'model = "gpt-x.1"\n[other]\nmodel = "nope"\n');
+  assert.equal(ownersModel(f), "gpt-x.1");
 });

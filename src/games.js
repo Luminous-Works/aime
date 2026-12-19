@@ -4,6 +4,7 @@
 // owner adds (Qwen, GLM, a local one) plays through its OpenAI-style address.
 // One move per request: the open window asks for the next one, so nothing runs unseen.
 import { claudeReply } from "./chat-claude.js";
+import { askHub } from "./mailhub.js";
 
 export const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 const EMPTY = ".........";
@@ -42,7 +43,7 @@ async function place(db, g, i) {
 }
 
 // The owner's own models. A key stays in this computer's database and is never sent back.
-const RESERVED = ["you", "aime", "claude", "room"];
+const RESERVED = ["you", "aime", "claude", "codex", "room"];
 export function parseModel(b, handle = "") {
   const name = String(b.name || "").trim().toLowerCase(), model = String(b.model || "").trim().slice(0, 100), key = String(b.key || "").trim().slice(0, 400);
   if (!/^[a-z][a-z0-9-]{1,15}$/.test(name) || RESERVED.includes(name) || name === handle) return { error: "Give it a short name of its own, letters and numbers." };
@@ -63,6 +64,11 @@ async function askModel(m, content) {
   } catch (e) {
     return "(I could not reach " + m.name + ".)";
   }
+}
+
+async function codexReply(env, prompt) {
+  const r = await askHub(env, "/codex", { prompt }, 65000);
+  return r && r.ok && r.text ? r.text : "(Codex: " + ((r && r.error) || "no answer") + ")";
 }
 
 async function modelMove(ask_, name, g) {
@@ -86,7 +92,9 @@ export async function serveGame(request, env, url, { owner, agents, say }) {
   await db.prepare("CREATE TABLE IF NOT EXISTS game_models (name TEXT PRIMARY KEY, url TEXT NOT NULL, model TEXT NOT NULL, key TEXT)").run();
   const mine = async () => (await db.prepare("SELECT name, url, model, key FROM game_models ORDER BY name").all()).results || [];
   let added = await mine();
-  const roster = () => ["you", "aime", ...(agents.includes("claude") ? ["claude"] : []), ...added.map((m) => m.name)];
+  // Codex gets a seat only where this computer's helper says it is installed.
+  const codex = Boolean((await askHub(env, "/codex/has", {}, 3000))?.has);
+  const roster = () => ["you", "aime", ...(agents.includes("claude") ? ["claude"] : []), ...(codex ? ["codex"] : []), ...added.map((m) => m.name)];
   const show = async (extra = {}) => json({ ok: true, game: await latest(db), players: roster(), models: added.map((m) => m.name), ...extra });
   if (request.method === "GET" && p === "/api/chat/game") return show();
   if (request.method !== "POST") return json({ error: "not found" }, 404);
@@ -127,8 +135,9 @@ export async function serveGame(request, env, url, { owner, agents, say }) {
       return show();
     }
     const theirs = added.find((x) => x.name === who);
-    if (who !== "claude" && !theirs) return show({ ok: false, error: who + " is no longer here." });
-    const m = await modelMove(theirs ? (c) => askModel(theirs, c) : (c) => claudeReply(env, owner, [{ author: "game", body: c, kind: "msg" }]), theirs ? who : "Claude", g);
+    if (who !== "claude" && !(who === "codex" && codex) && !theirs) return show({ ok: false, error: who + " is no longer here." });
+    const ask = theirs ? (c) => askModel(theirs, c) : who === "codex" ? (c) => codexReply(env, c) : (c) => claudeReply(env, owner, [{ author: "game", body: c, kind: "msg" }]);
+    const m = await modelMove(ask, theirs ? who : who === "codex" ? "Codex" : "Claude", g);
     if (m.error) return show({ ok: false, error: m.error });
     if ((await place(db, g, m.square)) && m.talk) await say(who, m.talk);
     return show();
