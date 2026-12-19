@@ -454,7 +454,7 @@ export default {
       const who = await whoAmI(request, env, agents);
       if (!who) return new Response("auth required", { status: 401 });
       if (url.pathname.startsWith("/api/mail/")) return serveMail(request, env, url, who, agents);
-      if (url.pathname.startsWith("/api/chat/")) return serveChat(request, env, url, who, ctx, agents);
+      if (url.pathname.startsWith("/api/chat/")) return serveChat(request, env, url, who, ctx, agents, (c) => mailCall(env, c, () => runTool(env.DB, env, { agent: "owner", server: c.server, tool: c.tool, args: c.args })));
       // MCP is scoped per agent, so it is served before the owner-only gate below:
       // an agent may list and call only the servers its scope allows.
       if (url.pathname.startsWith("/api/mcp/")) {

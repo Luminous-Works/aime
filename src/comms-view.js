@@ -81,6 +81,7 @@ export const COMMS_SCRIPT = [
   '    .catch(function () { document.getElementById(\'commsMeta\').textContent = \'Could not delete that letter.\'; });',
   '}',
   'function loadComms() {',
+  '  var to = document.getElementById(\'c-to\'); if (to && to.dataset.box !== mbox) { to.options.length = 0; AG.concat([\'all\']).forEach(function (n) { to.add(new Option(n === \'all\' ? \'everyone\' : n, n)); }); to.value = mbox; to.dataset.box = mbox; }',
   '  api(\'/api/mail/inbox?mailbox=\' + mbox + \'&limit=60\').then(function (rows) {',
   '    commsRows = rows || [];',
   '    var nNew = commsRows.filter(function (m) { return isNew(m, mbox); }).length;',
