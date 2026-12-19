@@ -22,7 +22,8 @@ const persona = (o) =>
 export async function claudeReply(env, owner, lines) {
   let key = "";
   try { key = (await rawSetting(env.DB, "claude_key")) || env.ANTHROPIC_API_KEY || ""; } catch (e) {}
-  const transcript = lines.map((m) => (m.kind === "sys" ? "* " + m.body : m.author + ": " + m.body)).join("\n");
+  // Game Room table talk belongs to that board, not to what is being said here.
+  const transcript = lines.filter((m) => m.kind !== "game").map((m) => (m.kind === "sys" ? "* " + m.body : m.author + ": " + m.body)).join("\n");
   const prompt = "Room so far:\n" + transcript + "\n\nWrite Claude's next message.";
   if (!key) {
     const r = await askHub(env, "/claude", { system: persona(owner), prompt }, 65000);

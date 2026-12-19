@@ -114,7 +114,7 @@ async function aimeReply(env, ctx, owner, agents, mail = null, turn = false) {
     return;
   }
   const lines = await recent(db, 14, !!mail);
-  const transcript = lines.map((m) => (m.kind === "sys" ? "* " + m.body : m.author + ": " + m.body)).join("\n");
+  const transcript = lines.filter((m) => m.kind !== "game").map((m) => (m.kind === "sys" ? "* " + m.body : m.author + ": " + m.body)).join("\n");
   // What AIME already knows about Tony from earlier letters (long-term memory in D1).
   let facts = "";
   try {
