@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { toolCall, mailTools, replyWithMail } from "../src/chat-mail.js";
+import { toolCall, mailTools, replyWithMail, saysSend } from "../src/chat-mail.js";
 import { serveChat, putChat } from "../src/chat.js";
 import { saveAccount } from "../src/inboxes.js";
 
@@ -59,6 +59,34 @@ test("an address nobody has written from is not added", async () => {
   const run = mailTools(env, call, "hello");
   assert.match(await run("contact_add", { email: "planted@evil.test" }), /^Not added/);
   assert.match(await run("send_mail", {}), /No such tool/);
+});
+
+test("only a plain go-ahead counts as send", () => {
+  for (const s of ["send it", "Send it, please.", "yes send it", "@aime send the draft"]) assert.ok(saysSend(s), s);
+  for (const s of ["don't send it", "send it to Bob instead", "can you send it?", "I'm designing you to send"]) assert.ok(!saysSend(s), s);
+});
+
+test("a shown draft is sent once, only on the owner's word", async () => {
+  const env = { DB: d1() };
+  await saveAccount(env.DB, { name: "corporate", address: "owner@x.com", kind: "mail", server: "mailhub", list_tool: "listMessages", read_tool: "readMessage", send_tool: "sendMessage" });
+  const sent = [];
+  const mail = async (c) => {
+    if (c.tool === "sendMessage") { sent.push(c.args); return { ok: true, result: { content: [{ type: "text", text: '{"ok":true}' }] } }; }
+    return call(c);
+  };
+  const run = mailTools(env, mail, "answer pat@example.com");
+  assert.match(await run("mail_draft", { account: "corporate", to: "planted@evil.test", subject: "x", body: "y" }), /^Not drafted/);
+  assert.match(await run("mail_draft", { account: "corporate", to: "pat@example.com", subject: "Re: Bug", body: "Thank you." }), /^Draft kept/);
+  assert.equal(sent.length, 0);
+  const post = async (body, who) => {
+    const u = new URL("https://x/api/chat/post");
+    await serveChat(new Request(u, { method: "POST", body: JSON.stringify({ body }) }), env, u, who, { waitUntil() {} }, ["ox"], mail);
+  };
+  await post("send it", { role: "agent", name: "ox" });
+  assert.equal(sent.length, 0);
+  await post("send it", { role: "owner" });
+  await post("send it", { role: "owner" });
+  assert.deepEqual(sent.map((s) => [s.to, s.subject, s.body]), [["pat@example.com", "Re: Bug", "Thank you."]]);
 });
 
 test("answers that quote mail are kept from the crew", async () => {

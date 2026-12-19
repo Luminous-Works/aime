@@ -7,12 +7,12 @@ import { listFacts, renderFacts } from "./memory.js";
 import { mayReply } from "./plan.js";
 import { getOwner, ownerOf, ownerMemoryAddress, crewWords } from "./owner.js";
 import { modelConfig } from "./settings.js";
-import { mailTools, replyWithMail } from "./chat-mail.js";
+import { mailTools, replyWithMail, saysSend, sendDraft, showDraft } from "./chat-mail.js";
 
 const ROOM = "lobby";
 const MAX_LEN = 600;
 // AIME's answers to the owner may carry a whole draft letter.
-const MAX_PRIVATE = 4000;
+const MAX_PRIVATE = 8000;
 const AGENT_POSTS_PER_HOUR = 60;
 const AIME_COOLDOWN_MS = 6000;
 const ONLINE_MS = 90000;
@@ -44,12 +44,13 @@ export function pollWait(name, now = Date.now(), minMs = AGENT_POLL_MIN_MS, seen
 export const presenceDue = (seen, now = Date.now()) => !seen || !(now - Date.parse(seen) < PRESENCE_REFRESH_MS);
 const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
-let ready = false;
+// Per database, so a second one in the same process gets its tables too.
+const ready = new WeakSet();
 async function ensureChat(db) {
-  if (ready) return;
+  if (ready.has(db)) return;
   await db.prepare("CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, author TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS presence (name TEXT PRIMARY KEY, seen TEXT NOT NULL)").run();
-  ready = true;
+  ready.add(db);
 }
 
 export async function putChat(db, author, body, kind = "msg", max = MAX_LEN) {
@@ -104,6 +105,7 @@ async function aimeReply(env, ctx, owner, agents, mail = null) {
     { role: "user", content: "Room so far:\n" + transcript + "\n\nWrite AIME's next message." },
   ];
   let mc = { url: env.AIME_LLM_URL, model: env.AIME_LLM_MODEL, key: env.AIME_LLM_API_KEY };
+  let draft = "";
   const brain = async (msgs) => {
     const max_tokens = mail ? 900 : 160;
     if (mc.url) {
@@ -127,9 +129,12 @@ async function aimeReply(env, ctx, owner, agents, mail = null) {
     return "";
   };
   try {
-    text = mail
-      ? await replyWithMail({ messages, brain, run: mailTools(env, mail, lines.filter((m) => m.author === owner.handle).map((m) => m.body).join("\n")) })
-      : await brain(messages);
+    if (mail) {
+      const run = mailTools(env, mail, lines.filter((m) => m.author === owner.handle).map((m) => m.body).join("\n"));
+      text = await replyWithMail({ messages, brain, run });
+      // What will be sent is shown by the app, word for word, not retold by the model.
+      if (run.made.draft) draft = showDraft(run.made.draft);
+    } else text = await brain(messages);
   } catch (e) {
     // Say what actually happened instead of pretending to have thought about it.
     console.error("[aime] chat reply failed: " + (e && e.message));
@@ -140,6 +145,7 @@ async function aimeReply(env, ctx, owner, agents, mail = null) {
     : !mc.url && !env.AI
     ? "(I have no AI model connected yet, so I can't answer. Add one in the classic view, under Settings.)"
     : "Heard you loud and clear. My brain is buffering, give me a second. :)";
+  if (draft) text = text.slice(0, 600) + "\n\n" + draft;
   await putChat(db, "aime", text, mail ? "private" : "msg", mail ? MAX_PRIVATE : MAX_LEN);
 }
 
@@ -211,6 +217,14 @@ export async function serveChat(request, env, url, who, ctx, agents = AGENTS, ca
     }
     await touch(db, me);
     await putChat(db, me, text);
+    // "send it" is acted on here, by code: the model never has a way to send.
+    if (me === handle && who.role === "owner" && call && saysSend(text)) {
+      const said = await sendDraft(env, call);
+      if (said) {
+        await putChat(db, "aime", said, "private", MAX_PRIVATE);
+        return json({ ok: true });
+      }
+    }
     const addressed = me === handle || /@(aime|amy)\b/i.test(text);
     if (addressed && me !== "aime" && ctx && ctx.waitUntil) ctx.waitUntil(getOwner(db, env).then((o) => aimeReply(env, ctx, o, agents, me === handle && who.role === "owner" ? call : null)));
     return json({ ok: true });
