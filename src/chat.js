@@ -107,8 +107,9 @@ async function aimeReply(env, ctx, owner, agents, mail = null) {
   ];
   let mc = { url: env.AIME_LLM_URL, model: env.AIME_LLM_MODEL, key: env.AIME_LLM_API_KEY };
   let draft = "";
+  let opened = false; // did this answer touch mail, contacts or reminders?
   const brain = async (msgs) => {
-    const max_tokens = mail ? 900 : 160;
+    const max_tokens = mail ? 900 : 600; // a reasoning model can spend a small allowance before it says anything
     if (mc.url) {
       if (!mc.key) throw new Error("no key");
       const r = await fetch(String(mc.url), {
@@ -132,7 +133,7 @@ async function aimeReply(env, ctx, owner, agents, mail = null) {
   try {
     if (mail) {
       const run = mailTools(env, mail, lines.filter((m) => m.author === owner.handle).map((m) => m.body).join("\n"));
-      text = await replyWithMail({ messages, brain, run });
+      text = await replyWithMail({ messages, brain, run: (...a) => { opened = true; return run(...a); } });
       // What will be sent is shown by the app, word for word, not retold by the model.
       if (run.made.draft) draft = showDraft(run.made.draft);
     } else text = await brain(messages);
@@ -147,7 +148,11 @@ async function aimeReply(env, ctx, owner, agents, mail = null) {
     ? "(I have no AI model connected yet, so I can't answer. Add one in the classic view, under Settings.)"
     : "Heard you loud and clear. My brain is buffering, give me a second. :)";
   if (draft) text = text.slice(0, 600) + "\n\n" + draft;
-  await putChat(db, "aime", text, mail ? "private" : "msg", mail ? MAX_PRIVATE : MAX_LEN);
+  // Only what came from the owner's own things is kept to the owner; chatter and games
+  // are room talk, which Claude and the crew can read.
+  const secret = opened || !!draft;
+  await putChat(db, "aime", text, secret ? "private" : "msg", secret ? MAX_PRIVATE : MAX_LEN);
+  return text;
 }
 
 export async function serveChat(request, env, url, who, ctx, agents = AGENTS, call = null) {
@@ -248,7 +253,14 @@ export async function serveChat(request, env, url, who, ctx, agents = AGENTS, ca
       return json({ ok: true });
     }
     const addressed = me === handle || /@(aime|amy)\b/i.test(text);
-    if (addressed && me !== "aime" && ctx && ctx.waitUntil) ctx.waitUntil(getOwner(db, env).then((o) => aimeReply(env, ctx, o, agents, me === handle && who.role === "owner" ? call : null)));
+    if (addressed && me !== "aime" && ctx && ctx.waitUntil) {
+      const owns = me === handle && who.role === "owner";
+      ctx.waitUntil(getOwner(db, env).then(async (o) => {
+        const said = await aimeReply(env, ctx, o, agents, owns ? call : null);
+        // AIME may hand the turn to Claude, once, after the owner spoke. Claude's answer starts nothing.
+        if (owns && said && callsClaude(said) && agents.includes("claude")) await putChat(db, "claude", await claudeReply(env, o, await recent(db, 14)), "msg", MAX_PRIVATE);
+      }));
+    }
     return json({ ok: true });
   }
 
