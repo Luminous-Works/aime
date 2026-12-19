@@ -9,6 +9,7 @@ import { getOwner, ownerOf, ownerMemoryAddress, crewWords } from "./owner.js";
 import { modelConfig } from "./settings.js";
 import { claudeReply, callsClaude } from "./chat-claude.js";
 import { mailTools, replyWithMail, saysSend, sendDraft, showDraft } from "./chat-mail.js";
+import { serveGame } from "./games.js";
 
 const ROOM = "lobby";
 const MAX_LEN = 600;
@@ -238,6 +239,12 @@ export async function serveChat(request, env, url, who, ctx, agents = AGENTS, ca
       else present[at] = row;
     }
     return json({ messages: rows, presence: present, me });
+  }
+
+  if (p.startsWith("/api/chat/game")) {
+    if (me !== handle || who.role !== "owner") return json({ error: "not found" }, 404);
+    // Table talk is its own kind of line: it starts no replies and costs AIME nothing.
+    return serveGame(request, env, url, { owner: await getOwner(db, env), agents, say: (name, text) => putChat(db, name, String(text).replace(/@/g, "").slice(0, 300), "game") });
   }
 
   const media = /^\/api\/chat\/media\/(\d+)$/.exec(p);

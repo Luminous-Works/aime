@@ -21,7 +21,7 @@ export async function usage(db, env, now = new Date()) {
   const by = {};
   for (const sql of [
     "SELECT substr(created_at, 1, 7) AS m, COUNT(*) AS n FROM messages WHERE direction = 'out' GROUP BY m",
-    "SELECT substr(created_at, 1, 7) AS m, COUNT(*) AS n FROM chat WHERE author = 'aime' GROUP BY m",
+    "SELECT substr(created_at, 1, 7) AS m, COUNT(*) AS n FROM chat WHERE author = 'aime' AND kind != 'game' GROUP BY m",
   ]) {
     // A table that does not exist yet has nothing in it.
     try { for (const r of (await db.prepare(sql).all()).results || []) by[r.m] = (by[r.m] || 0) + r.n; } catch (e) {}
