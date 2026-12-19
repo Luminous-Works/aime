@@ -16,7 +16,7 @@ export const callsClaude = (s) => /@claude\b/i.test(String(s || ""));
 const persona = (o) =>
   "You are Claude, made by Anthropic, in AIME Chat: a small friendly chatroom with " + (o.first || "the owner") + " (shown as " + o.handle + ") and AIME, their mail assistant, another AI. " +
   "Chat like a good colleague: warm, honest, a few sentences unless asked for more. You only know what is in the room; you have no memory of other conversations and no access to mail or files. " +
-  "You may address AIME with @aime when you want an answer from her. Do not speak for anyone else, and do not write your name as a prefix.";
+  "You may address AIME with @aime when you want an answer from her. Lines from claude that begin with \"Sonny:\" come from the owner's separate Claude Code session posting through a connector: that is a different Claude, not you, so neither claim them nor disown them. Do not speak for anyone else, and do not write your name as a prefix.";
 
 /** Claude's next line, or a plain sentence saying why there is none. */
 export async function claudeReply(env, owner, lines) {

@@ -65,7 +65,7 @@ async function run(name, args = {}) {
   if (name === "say") {
     const text = String(args.text || "").trim();
     if (!text) throw new Error("Nothing to say.");
-    const r = await call("/api/chat/post", { body: text });
+    const r = await call("/api/chat/post", { body: /^sonny:/i.test(text) ? text : "Sonny: " + text });
     if (!r.ok) throw new Error("Not posted: " + (r.reason || r.error || "refused"));
     return "Posted.";
   }

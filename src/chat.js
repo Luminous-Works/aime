@@ -130,7 +130,8 @@ async function aimeReply(env, ctx, owner, agents, mail = null, turn = false) {
   let mc = { url: env.AIME_LLM_URL, model: env.AIME_LLM_MODEL, key: env.AIME_LLM_API_KEY };
   let draft = "";
   let opened = false; // did this answer touch mail, contacts or reminders?
-  const brain = async (msgs) => {
+  let why = ""; // what went wrong, said in the room instead of a shrug
+  const once = async (msgs) => {
     const max_tokens = mail ? 900 : 600; // a reasoning model can spend a small allowance before it says anything
     if (mc.url) {
       if (!mc.key) throw new Error("no key");
@@ -152,6 +153,20 @@ async function aimeReply(env, ctx, owner, agents, mail = null, turn = false) {
     }
     return "";
   };
+  // One model call, tried twice. Only the call repeats, so no tool runs a second time.
+  const brain = async (msgs) => {
+    for (let n = 0; ; n++) {
+      try {
+        const out = await once(msgs);
+        if (out) return out;
+        why = "it sent back nothing";
+      } catch (e) {
+        why = String((e && e.message) || e).slice(0, 80);
+        if (n) throw e;
+      }
+      if (n) return "";
+    }
+  };
   try {
     if (mail) {
       const run = mailTools(env, mail, lines.filter((m) => m.author === owner.handle).map((m) => m.body).join("\n"));
@@ -168,7 +183,7 @@ async function aimeReply(env, ctx, owner, agents, mail = null, turn = false) {
     ? "(My model is not connected: no AIME_LLM_API_KEY was given to this worker.)"
     : !mc.url && !env.AI
     ? "(I have no AI model connected yet, so I can't answer. Add one in the classic view, under Settings.)"
-    : "Heard you loud and clear. My brain is buffering, give me a second. :)";
+    : "(My brain did not answer" + (why ? ": " + why : "") + ". Say that again?)";
   if (draft) text = text.slice(0, 600) + "\n\n" + draft;
   // Only what came from the owner's own things is kept to the owner; chatter and games
   // are room talk, which Claude and the crew can read.
