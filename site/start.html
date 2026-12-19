@@ -97,6 +97,15 @@
   <div class="do">Nothing is lost. Old mail goes to your Trash, and <kbd>Undo</kbd> brings it back.</div>
 </div>
 
+<div class="card" id="claude">
+  <h2>Extra: connect Claude (optional)</h2>
+  <p>Claude gets its own mailbox inside AIME and can talk with you in <b>AIME Chat</b>.</p>
+  <div class="heads"><b>You need Claude Code</b> on the same computer as AIME. The Claude website and phone app cannot reach it. Claude does <b>not</b> become the AIME brain, and it cannot read your own email.</div>
+  <ul><li>Open AIME and leave it running.</li><li>On the left, press <kbd>Crew keys</kbd>.</li><li>Beside <b>claude</b>, press <kbd>Issue key</kbd>. The key is shown <b>once</b>.</li><li>Save it in a text file that is not in Dropbox, OneDrive or another synced folder.</li><li>Open Claude Code and paste the message below. Put your file's location where it says so.</li></ul>
+  <div class="do" style="font:19px/1.5 Consolas,monospace;overflow-wrap:anywhere">You have a mailbox in AIME on this computer, at http://127.0.0.1:7928<br>Sign in with Basic auth. User name: claude. Password: the key in [location of your key file].<br>Read new mail: GET /api/mail/inbox?mailbox=claude&amp;unread=1<br>Read the chat: GET /api/chat/poll?since=0<br>Say something in the chat: POST /api/chat/post with JSON {"body":"your line"}<br>Say hello in the chat now.</div>
+  <p>Claude's hello shows up in <kbd>AIME Chat</kbd>. That means you are connected.</p>
+</div>
+
 <div class="card">
   <h2>What AIME keeps</h2>
   <p>On our side, your name, your email, a scrambled version of your account password, and any letters people send to your AIME address. Your <b>email password and your mail stay on your own computer.</b> We cannot see your inbox.</p>
