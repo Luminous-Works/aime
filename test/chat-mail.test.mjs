@@ -172,3 +172,18 @@ test("AIME and Claude show as online, once each", async () => {
   env.DB.raw.prepare("INSERT INTO presence (name, seen) VALUES ('aime', '2000-01-01T00:00:00Z')").run();
   for (const name of ["aime", "claude"]) assert.deepEqual((await poll()).filter((r) => r.name === name).map((r) => r.online), [true], name);
 });
+
+test("contacts: the owner sets details and priority; a letter alone cannot", async () => {
+  const env = { DB: d1() };
+  const row = () => env.DB.raw.prepare("SELECT name, org, pinned FROM address_book WHERE addr = 'pat@example.com'").get();
+  const asked = mailTools(env, async () => ({ ok: true }), "add Pat Example pat@example.com, top priority");
+  await asked("contact_add", { email: "pat@example.com", name: "Pat Example", org: "Old Co", top_priority: true });
+  assert.deepEqual({ ...row() }, { name: "Pat Example", org: "Old Co", pinned: 1 });
+  const unasked = mailTools(env, async () => ({ ok: true }), "read the newest letter");
+  assert.match(await unasked("contact_add", { email: "pat@example.com", org: "Evil Co", top_priority: false }), /Priority NOT changed/);
+  assert.deepEqual({ ...row() }, { name: "Pat Example", org: "Old Co", pinned: 1 });
+  const change = mailTools(env, async () => ({ ok: true }), "Pat moved to New Co, make Pat normal priority");
+  await change("contact_add", { email: "pat@example.com", org: "New Co", top_priority: false });
+  assert.deepEqual({ ...row() }, { name: "Pat Example", org: "New Co", pinned: 0 });
+  assert.match(await change("contact_list"), /Pat Example <pat@example.com>, New Co/);
+});

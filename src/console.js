@@ -11,7 +11,7 @@ import { SIDE_BUTTON, SIDE_CSS, SIDE_SCRIPT } from "./sidebar-view.js";
 import { MEDIA_BUTTON, MEDIA_CSS, MEDIA_SCRIPT } from "./media-view.js";
 import { BRAIN_TAB, BRAIN_PANE, BRAIN_SCRIPT } from "./brain-view.js";
 
-export function renderConsole(brain = "Workers AI", version = "0.1.1", owner = {}, agents = []) {
+export function renderConsole(brain = "Workers AI", version = "0.1.2", owner = {}, agents = []) {
   // Server-side escape: `esc` below lives in the page's own script, not here.
   // Escape HTML and also `$` / backtick, so the label is safe inside the page's template literal.
   const escPage = (v) => String(v).replace(/[&<>"$`]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "$": "&#36;", "`": "&#96;" }[c]));
