@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { claudeReply } from "../src/chat-claude.js";
-import { toolCall, mailTools, replyWithMail, saysSend } from "../src/chat-mail.js";
+import { toolCall, isCalled, mailTools, replyWithMail, saysSend } from "../src/chat-mail.js";
 import { serveChat, putChat } from "../src/chat.js";
 import { saveAccount } from "../src/inboxes.js";
 import http from "node:http";
@@ -55,6 +55,25 @@ test("AIME can find a letter, read it and add its sender", async () => {
   assert.match(said[2], /one bug and one request/);
   assert.match(said[3], /Added to the address book/);
   assert.equal(env.DB.raw.prepare("SELECT name FROM address_book WHERE addr = 'pat@example.com'").get().name, "Pat Example");
+});
+
+test("a name from the address book finds letters written under another name", async () => {
+  const env = await setup();
+  const letters = [
+    { ...letter, id: "8", from: "nightowl <pat@example.com>", subject: "The code" },
+    { ...letter, id: "9", from: "Sam <sam@example.com>", subject: "Lunch" },
+  ];
+  const run = mailTools(env, async () => ({ ok: true, result: { content: [{ type: "text", text: JSON.stringify({ messages: letters }) }] } }), "add pat@example.com as Pat Example");
+  assert.match(await run("mail_list", { from_or_about: "pat example" }), /^Nothing matched/);
+  await run("contact_add", { email: "pat@example.com", name: "Pat Example" });
+  for (const q of ["Pat", "pat example", "Pat's", "pat@example.com"]) {
+    const got = await run("mail_list", { from_or_about: q });
+    assert.match(got, /id=8.*in the address book as Pat Example/, q);
+    assert.doesNotMatch(got, /id=9/, q);
+  }
+  assert.match(await run("mail_list", { from_or_about: "lunch" }), /id=9/);
+  assert.match(await run("mail_list", { from_or_about: "at" }), /id=8/); // plain words still search the text
+  assert.ok(isCalled("Zo\u00eb Li", "zo\u00eb") && !isCalled("Patricia", "tric") && !isCalled("", "pat") && !isCalled("Pat", ""));
 });
 
 test("an address nobody has written from is not added", async () => {

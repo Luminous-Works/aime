@@ -88,6 +88,13 @@ export async function sendDraft(env, call) {
   return `Sent to ${d.addr} from ${d.account}: "${d.subject}"`;
 }
 
+/** Whether a person in the address book is who the owner means: every word begins a word of their name. */
+export function isCalled(name, said) {
+  const split = (s) => String(s || "").toLowerCase().replace(/['\u2019]s\b/g, "").match(/[\p{L}\p{N}]+/gu) || [];
+  const theirs = split(name), asked = split(said);
+  return asked.length > 0 && asked.every((w) => theirs.some((t) => t.startsWith(w)));
+}
+
 export function mailTools(env, call, ownerSaid = "") {
   const made = { draft: null };
   const words = String(ownerSaid).toLowerCase();
@@ -103,12 +110,21 @@ export function mailTools(env, call, ownerSaid = "") {
       // The owner's own mail unless a mailbox is named; the crew's are asked for by name.
       const r = await gather(env, call, { limit: q ? 50 : 15, only: (a) => (want ? a.name === want : a.kind !== "crew") });
       let found = r.messages.sort((x, y) => String(y.at || "").localeCompare(String(x.at || "")));
-      if (q) found = found.filter((m) => `${m.from || ""} ${m.subject || ""} ${m.preview || m.snippet || ""}`.toLowerCase().includes(q));
+      // People write under other names than the owner calls them, so a name from
+      // the address book finds that person's letters by their address as well.
+      const book = ((await env.DB.prepare("SELECT addr, name FROM address_book").all()).results) || [];
+      const meant = new Set(q ? book.filter((c) => isCalled(c.name, q)).map((c) => c.addr) : []);
+      const called = new Map(book.map((c) => [c.addr, c.name]));
+      if (q) found = found.filter((m) => meant.has(addressOf(m.from || m.peer)) || `${m.from || ""} ${m.subject || ""} ${m.preview || m.snippet || ""}`.toLowerCase().includes(q));
       found = found.slice(0, LIST_MAX);
       found.forEach((m) => seen.add(addressOf(m.from || m.peer)));
-      const trouble = r.errors.map((e) => `Could not look in ${e.account}: ${e.error}`);
+      const trouble = r.errors.map((e) => `Could not look in the owner's own mailbox ${e.account}: ${e.error}`);
       if (!r.looked.length && !trouble.length) return "No mailbox of the owner's is connected. They add one on Accounts.";
-      return [...found.map(line), ...(found.length ? [] : [`Nothing matched in: ${r.looked.join(", ") || "(none)"}`]), ...trouble].join("\n");
+      const who = (m) => {
+        const from = m.from || m.peer || "", name = called.get(addressOf(from));
+        return name && !from.toLowerCase().includes(name.toLowerCase()) ? `${line(m)} | in the address book as ${name}` : line(m);
+      };
+      return [...found.map(who), ...(found.length ? [] : [`Nothing matched in: ${r.looked.join(", ") || "(none)"}`]), ...trouble].join("\n");
     },
     async mail_read({ account, id }) {
       const a = (await accounts()).find((x) => x.name === String(account || "").toLowerCase());
