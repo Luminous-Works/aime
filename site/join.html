@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create your AIME account</title>
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aime-site-bxe.pages.dev/join">
+<meta property="og:title" content="Get your own AIME">
+<meta property="og:description" content="Pick an address, and your AI starts answering mail there. $10 a month.">
+<meta property="og:image" content="https://aime-site-bxe.pages.dev/assets/link-preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Make your AIME account, then pick a plan. Personal is $10 a month. Executive, for teams, opens in January.">
+<link rel="icon" href="assets/aime-icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; --bg: #020609; --bg1: #060d14; --bg2: #0b1825; --line: rgba(46,204,113,.16); --line2: rgba(46,204,113,.35); --green: #2ECC71; --greend: rgba(46,204,113,.12); --gold: #e8b84b; --red: #ff4d3d; --text: #e6eef7; --dim: #8fa8ba; --muted: #4a6577; --mono: 'JetBrains Mono', 'Courier New', monospace; --head: 'Rajdhani', 'Arial Narrow', sans-serif; --body: 'Crimson Text', Georgia, serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 19px/1.55 var(--body); background-image: radial-gradient(1100px 620px at 75% -10%, var(--bg2) 0%, transparent 60%); display: flex; flex-direction: column; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; width: 100%; }
+  header.top { border-bottom: 1px solid var(--line2); background: rgba(6,13,20,.82); backdrop-filter: blur(10px); }
+  .bar { display: flex; align-items: center; gap: 12px; height: 66px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+  .brand img { width: 30px; height: 30px; }
+  .brand b { font: 700 26px var(--head); letter-spacing: .14em; color: var(--green); text-shadow: 0 0 14px rgba(46,204,113,.55); }
+  .brand span { font: 500 12px var(--mono); letter-spacing: .16em; color: var(--dim); text-transform: uppercase; }
+  .bar nav { margin-left: auto; display: flex; gap: 16px; }
+  .bar nav a { font: 600 12.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); text-decoration: none; }
+  main { flex: 1; display: grid; place-items: center; padding: 48px 0 64px; }
+  .sheet { width: 100%; max-width: 560px; border: 1px solid var(--line2); border-radius: 14px; background: linear-gradient(180deg, var(--bg1), rgba(6,13,20,.5)); padding: 34px 34px 30px; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .kicker { font: 700 12px var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--gold); margin-bottom: 12px; }
+  h1 { font: 600 44px/1.05 var(--head); margin: 0 0 6px; }
+  h1 b { color: var(--green); }
+  .sub { color: var(--dim); margin: 0 0 26px; }
+  label { display: block; font: 700 11.5px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 0 0 6px; }
+  input { width: 100%; font: 16px var(--mono); color: var(--text); background: #03080d; border: 1px solid var(--line2); border-radius: 8px; padding: 12px 14px; outline: none; }
+  input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(46,204,113,.15); }
+  .field { margin-bottom: 16px; }
+  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .plans label { display: block; margin: 0; text-transform: none; letter-spacing: 0; cursor: pointer; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--bg1); font: 600 22px var(--head); color: var(--text); }
+  .plans label small { display: block; font: 10.5px var(--mono); color: var(--muted); margin-top: 2px; letter-spacing: .02em; }
+  .plans input { position: absolute; opacity: 0; pointer-events: none; }
+  .plans label:has(input:checked) { border-color: var(--green); background: var(--greend); box-shadow: 0 0 0 1px rgba(46,204,113,.3); }
+  .plans label:has(input:checked) small { color: var(--green); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; width: 100%; font: 700 14px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 13px 20px; border-radius: 8px; border: 1px solid var(--green); background: var(--green); color: #03170b; cursor: pointer; margin-top: 6px; }
+  .btn[disabled] { opacity: .6; cursor: wait; }
+  .btn.ghost { background: transparent; border-color: var(--line2); color: var(--text); margin-top: 10px; }
+  .pay { display: grid; gap: 10px; margin-top: 6px; }
+  .btn.paypal { background: #ffc439; border-color: #ffc439; color: #002f86; }
+  /* a small solid P mark, beside a label that does not start with P */
+  .btn.paypal .pp { display: inline-block; width: 18px; height: 18px; border-radius: 3px; background: #002f86; color: #ffc439; font: 700 13px/18px var(--head); text-align: center; margin-right: 8px; font-style: normal; }
+  #note { min-height: 20px; font: 13px var(--mono); color: var(--gold); margin-top: 14px; }
+  #note.bad { color: var(--red); }
+  .fine { font: 12px var(--mono); color: var(--muted); margin-top: 18px; text-align: center; }
+  .fine a { color: var(--dim); }
+  .addr { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .addr input { flex: 1 1 130px; min-width: 110px; }
+  .addr span { font: 14px var(--mono); color: var(--dim); }
+  #handleHint { display: block; color: var(--dim); margin-top: 6px; }
+  [hidden] { display: none !important; }
+  /* PayPal draws its card form inside this, dark text on its own background. */
+  #ppbuttons { background: #fff; border-radius: 10px; padding: 14px 14px 6px; color-scheme: light; grid-column: 1 / -1; }
+  #ppbuttons:empty { min-height: 120px; }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <a class="brand" href="index.html"><img src="assets/aime-icon.png" alt=""><b>AIME</b><span>by Luminous Works</span></a>
+  <nav><a href="index.html">Home</a><a href="index.html#pricing">Pricing</a></nav>
+</div></header>
+
+<main>
+  <div class="wrap" style="display:grid;place-items:center">
+    <div class="sheet">
+      <div class="kicker">Step 1 of 2 · your account</div>
+      <h1>Make your <b>AIME</b> account</h1>
+      <p class="sub">One account for your address, your plan and this website.</p>
+      <form id="joinForm" novalidate>
+        <div class="field"><label for="name">Your name</label><input id="name" autocomplete="name" placeholder="Ada Lovelace"></div>
+        <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="you@yourdomain.com"></div>
+        <div class="field"><label for="password">Password</label><div style="position:relative"><input id="password" style="padding-right:64px" type="password" autocomplete="new-password" placeholder="at least 10 characters" aria-describedby="pwHint"><button type="button" id="eye" aria-label="Show password" aria-pressed="false" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:inherit;font:inherit;font-size:12px;letter-spacing:.08em;cursor:pointer;opacity:.8">SHOW</button></div><small id="pwHint" style="display:block;color:var(--dim);margin-top:6px">You will sign in to your AIME with this.</small></div>
+        <div class="field"><label for="handle">Your AIME address</label>
+          <div class="addr"><input id="handle" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30" placeholder="ada" aria-describedby="handleHint"><span>@agents.luminousworksllc.com</span></div>
+          <small id="handleHint">People write to this address and AIME answers. 3 to 30 letters, numbers or dashes.</small></div>
+        <p class="sub" id="what">Personal: $10 a month, up to 1,000 replies a month. Cancel anytime.</p>
+        <ul class="sub" id="promises" style="margin:0 0 14px;padding-left:20px;line-height:1.7">
+          <li>AIME never replies unless you set it up to.</li>
+          <li>AIME can't spend your money.</li>
+          <li>We never see your email passwords.</li>
+        </ul>
+        <div class="pay">
+          <button class="btn" id="go" type="submit" hidden>Join the list</button>
+          <div class="field" id="codeField" hidden><label for="code">Your redeem code</label><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AIME-XXXX-XXXX-XXXX"><small>One free month, full use. No payment now.</small></div>
+          <div id="ppbuttons" aria-label="Ways to pay"></div>
+          <button class="btn" id="goCode" type="submit" hidden>Start my free month</button>
+          <button class="btn paypal" id="goPaypal" type="submit" hidden><span class="pp">P</span>Continue with PayPal</button>
+        </div>
+        <div id="note" role="status"></div>
+        <p class="sub" style="margin-top:14px" id="codeLine"><a href="#" id="haveCode">Have a redeem code?</a></p>
+      </form>
+      <div class="fine">Already have one? <a href="signin.html">Sign in</a>, or write to <a href="mailto:owner@luminousworksllc.com">owner@luminousworksllc.com</a>.</div>
+    </div>
+  </div>
+</main>
+
+<script>
+  // join.html?plan=executive is the waiting list: same form, nothing to pay.
+  const $ = (id) => document.getElementById(id);
+  const waiting = new URLSearchParams(location.search).get('plan') === 'executive';
+  if (waiting) {
+    document.querySelector('.kicker').textContent = 'Executive · coming in January';
+    document.querySelector('h1').innerHTML = 'Join the <b>Executive</b> list';
+    document.querySelector('.sheet .sub').textContent = 'For teams. $30 a month when it opens. Leave your address and we will write to you once, when it does.';
+    $('password').closest('.field').hidden = $('handle').closest('.field').hidden = $('what').hidden = true;
+    $('go').hidden = false;
+  }
+  // Suggest an address from the name until they type their own.
+  let typed = false;
+  $('handle').addEventListener('input', () => { typed = true; });
+  $('name').addEventListener('input', () => { if (!typed) $('handle').value = $('name').value.trim().toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 30); });
+  const note = (t, bad) => { const n = $('note'); n.textContent = t; n.className = bad ? 'bad' : ''; };
+  const post = async (url, body) => {
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(out.error || 'That did not work (' + r.status + '). Try again.'), { field: out.field, ours: true });
+    return out;
+  };
+  // The account first, then a subscription that names it. Coming back to pay
+  // another way finds the same account, as long as the password is the same.
+  async function startPaying() {
+    note('Making your account...');
+    const me = await post('/api/signup', { name: $('name').value, email: $('email').value, password: $('password').value, handle: $('handle').value, plan: 'personal' });
+    note('');
+    return post('/api/checkout', { plan: 'personal', email: $('email').value, customer: me.customer, provider: 'paypal' });
+  }
+  const problem = (e) => {
+    note(e && e.ours ? e.message : 'The payment did not go through, and nothing was charged. Try again, or pay another way.', true);
+    if (e && e.field && $(e.field)) $(e.field).focus();
+    if (!e || !e.ours) console.error(e);
+  };
+
+  // PayPal's own buttons: PayPal, and a debit or credit card with no PayPal account.
+  async function drawButtons() {
+    const { paypal: id } = await fetch('/api/checkout').then((r) => r.json());
+    if (!id) throw new Error('not set up');
+    await new Promise((yes, no) => {
+      const s = document.createElement('script');
+      s.src = 'https://www.paypal.com/sdk/js?client-id=' + encodeURIComponent(id) + '&vault=true&intent=subscription&currency=USD&components=buttons';
+      s.onload = yes; s.onerror = () => no(new Error('PayPal did not load'));
+      document.head.append(s);
+    });
+    let failed = null;
+    await paypal.Buttons({
+      style: { layout: 'vertical', shape: 'rect', color: 'gold', label: 'subscribe', height: 48 },
+      // Our own message (a taken address, a short password) is kept for onError,
+      // which only hears that something went wrong.
+      createSubscription: () => { failed = null; return startPaying().then((o) => o.id).catch((e) => { failed = e; throw e; }); },
+      onApprove: () => { location.href = 'welcome.html?paid=1&via=paypal'; },
+      onCancel: () => note('You stopped before paying, so nothing was charged. Your address is held: pay whenever you are ready.'),
+      onError: (e) => problem(failed || e),
+    }).render('#ppbuttons');
+  }
+  // Where the buttons cannot load (a blocker, an old browser), PayPal's own page still can.
+  if (!waiting) drawButtons().catch((e) => { console.error(e); $('ppbuttons').hidden = true; $('goPaypal').hidden = false; });
+
+  // A redeem code: one box on this form. The account is made, then the code is used, in one go.
+  let codeMode = false;
+  $('haveCode').addEventListener('click', (e) => {
+    e.preventDefault();
+    codeMode = !codeMode;
+    $('codeField').hidden = !codeMode;
+    $('goCode').hidden = !codeMode;
+    $('ppbuttons').hidden = codeMode;
+    $('goPaypal').hidden = true;
+    $('haveCode').textContent = codeMode ? 'No code? Pay with PayPal instead' : 'Have a redeem code?';
+    $('what').textContent = codeMode ? 'Redeem a code: one free month of AIME, full use. Nothing is charged.' : 'Personal: $10 a month, up to 1,000 replies a month. Cancel anytime.';
+    if (!codeMode && !$('ppbuttons').childElementCount) $('goPaypal').hidden = false;
+    if (codeMode) $('code').focus();
+  });
+  async function redeemNow() {
+    note('Making your account...');
+    await post('/api/signup', { name: $('name').value, email: $('email').value, password: $('password').value, handle: $('handle').value, plan: 'personal' });
+    note('Checking your code...');
+    const r = await post('/api/redeem', { email: $('email').value, password: $('password').value, code: $('code').value });
+    $('joinForm').after($('note')); // out of the form, which is about to go
+    $('joinForm').hidden = true;
+    $('codeLine').hidden = true;
+    note('You are in. Your free month runs until ' + new Date(r.until).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) + '. Next, download the app and sign in with this email and password.');
+    const a = document.createElement('a');
+    a.className = 'btn'; a.href = 'download.html'; a.textContent = 'Download AIME for Windows'; a.style.display = 'inline-block'; a.style.marginTop = '16px';
+    $('note').after(a);
+  }
+
+  $('joinForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (codeMode) {
+      $('goCode').disabled = true;
+      try { await redeemNow(); } catch (err) { problem(err); }
+      $('goCode').disabled = false;
+      return;
+    }
+    if (!waiting && $('goPaypal').hidden) return; // Enter in a field: the buttons below do the paying
+    $('go').disabled = $('goPaypal').disabled = true;
+    try {
+      if (waiting) {
+        note('Adding you...');
+        await post('/api/waitlist', { name: $('name').value, email: $('email').value });
+        note('You are on the list. We will write when Executive opens.');
+        return;
+      }
+      location.href = (await startPaying()).url;
+      return;
+    } catch (err) { problem(err); }
+    $('go').disabled = $('goPaypal').disabled = false;
+  });
+</script>
+<script>
+  (function () {
+    var pw = document.getElementById('password'), eye = document.getElementById('eye');
+    eye.addEventListener('click', function () {
+      var show = pw.type === 'password';
+      pw.type = show ? 'text' : 'password';
+      eye.textContent = show ? 'HIDE' : 'SHOW';
+      eye.setAttribute('aria-pressed', String(show));
+      eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    });
+  })();
+</script>
+</body>
+</html>

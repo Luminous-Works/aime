@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download AIME</title>
+<meta name="description" content="Download AIME Desktop for Windows, or self-host AIME yourself.">
+<link rel="icon" href="assets/aime-icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; --bg: #020609; --bg1: #060d14; --bg2: #0b1825; --line: rgba(46,204,113,.16); --line2: rgba(46,204,113,.35); --green: #2ECC71; --greend: rgba(46,204,113,.12); --gold: #e8b84b; --text: #e6eef7; --dim: #8fa8ba; --muted: #4a6577; --mono: 'JetBrains Mono', 'Courier New', monospace; --head: 'Rajdhani', 'Arial Narrow', sans-serif; --body: 'Crimson Text', Georgia, serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 19px/1.55 var(--body); background-image: radial-gradient(1100px 620px at 75% -10%, var(--bg2) 0%, transparent 60%); }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 0 28px; }
+  header.top { border-bottom: 1px solid var(--line2); background: rgba(6,13,20,.82); backdrop-filter: blur(10px); }
+  .bar { display: flex; align-items: center; gap: 12px; height: 66px; max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+  .brand img { width: 30px; height: 30px; }
+  .brand b { font: 700 26px var(--head); letter-spacing: .14em; color: var(--green); text-shadow: 0 0 14px rgba(46,204,113,.55); }
+  .brand span { font: 500 12px var(--mono); letter-spacing: .16em; color: var(--dim); text-transform: uppercase; }
+  .bar nav { margin-left: auto; display: flex; gap: 16px; }
+  .bar nav a { font: 600 12.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); text-decoration: none; }
+  main { padding: 54px 0 80px; }
+  .kicker { font: 700 12px var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--gold); margin-bottom: 12px; }
+  h1 { font: 600 54px/1.02 var(--head); margin: 0 0 10px; }
+  h1 b { color: var(--green); }
+  .sub { color: var(--dim); max-width: 620px; margin: 0 0 34px; }
+  .grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 22px; align-items: start; }
+  @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
+  .box { border: 1px solid var(--line2); border-radius: 14px; background: var(--bg1); padding: 26px; }
+  .os { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .os .ic { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; background: var(--greend); border: 1px solid var(--line2); font: 700 18px var(--mono); color: var(--green); }
+  .os b { font: 600 26px var(--head); display: block; }
+  .os span { font: 12px var(--mono); color: var(--muted); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; width: 100%; font: 700 14px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 13px 20px; border-radius: 8px; border: 1px solid var(--green); background: var(--green); color: #03170b; text-decoration: none; cursor: pointer; }
+  .btn.ghost { background: transparent; border-color: var(--line2); color: var(--text); margin-top: 10px; }
+  .alt { font: 12.5px var(--mono); color: var(--dim); margin-top: 14px; line-height: 1.7; }
+  .alt a { color: var(--dim); }
+  .steps { counter-reset: s; display: grid; gap: 10px; }
+  .step { display: grid; grid-template-columns: 34px 1fr; gap: 12px; font-size: 17.5px; color: var(--dim); }
+  .step::before { counter-increment: s; content: counter(s); width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line2); display: grid; place-items: center; font: 700 12px var(--mono); color: var(--green); }
+  .step b { color: var(--text); font-weight: 600; }
+  #dlNote { font: 13px var(--mono); color: var(--gold); min-height: 18px; margin-top: 12px; }
+  .faq { display: grid; gap: 10px; margin-top: 34px; }
+  details { border: 1px solid var(--line); border-radius: 10px; background: var(--bg1); padding: 0 18px; }
+  details summary { cursor: pointer; padding: 15px 0; font: 600 20px var(--head); list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::after { content: "+"; font: 400 22px var(--mono); color: var(--green); }
+  details[open] summary::after { content: "−"; }
+  details p { margin: 0 0 16px; color: var(--dim); font-size: 17.5px; }
+  details code { font: 13px var(--mono); color: var(--gold); background: rgba(232,184,75,.08); padding: 1px 6px; border-radius: 4px; }
+  footer { border-top: 1px solid var(--line2); padding: 28px 0 50px; }
+  footer .row { display: flex; flex-wrap: wrap; gap: 20px; max-width: 1000px; margin: 0 auto; padding: 0 28px; }
+  footer a { font: 12px var(--mono); color: var(--dim); text-decoration: none; }
+  footer .sm { margin-left: auto; font: 11.5px var(--mono); color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top"><div class="bar">
+  <a class="brand" href="index.html"><img src="assets/aime-icon.png" alt=""><b>AIME</b><span>by Luminous Works</span></a>
+  <nav><a href="index.html">Home</a><a href="index.html#pricing">Pricing</a><a href="join.html">Account</a></nav>
+</div></header>
+
+<main><div class="wrap">
+  <div class="kicker">Step 2 · install</div>
+  <h1>Download <b>AIME</b></h1>
+  <p class="sub">The desktop app is the whole thing: it runs AIME on your computer, keeps it in the tray, and opens Mission Control in its own window.</p>
+
+  <div class="grid">
+    <div class="box">
+      <div class="os"><div class="ic">⊞</div><div><b>Windows</b><span>Windows 10 or 11 · 64-bit · AIME Desktop 0.1.2</span></div></div>
+      <a class="btn" href="https://github.com/Luminous-Works/aime/releases/download/desktop-v0.1.2/AIME-Desktop-0.1.2-setup.exe" id="win">Download for Windows</a>
+      <div id="dlNote" role="status">About 80 MB. Windows may show a blue screen saying it protected your PC, because this first release is not yet signed with a publisher certificate. Press <b>More info</b>, then <b>Run anyway</b>.</div>
+      <div class="alt">New to this? <a href="start.html">Open the big-print, step-by-step guide</a>, which you can print.</div>
+      <div class="alt">Every other system: AIME is one Cloudflare Worker and runs anywhere Node or Docker runs. See <a href="https://github.com/Luminous-Works/aime">the repository</a> for the self-host path.</div>
+    </div>
+    <div class="box">
+      <div class="steps">
+        <div class="step"><div><b>Sign up and pay first.</b> On the <a href="join.html">sign-up page</a>: your name, an email and a password, then the $10 plan.</div></div>
+        <div class="step"><div><b>Install it.</b> Open the file you downloaded. It puts AIME on your computer and a shortcut on your desktop.</div></div>
+        <div class="step"><div><b>Add your mail.</b> In AIME, open <b>Accounts</b> and type your email address. Your mail passwords are scrambled and kept on your own computer, never on our servers.</div></div>
+        <div class="step"><div><b>Turn on the brain.</b> Press the gear, then <b>AIME brain</b>, and sign in with the email and password from step 1. That is what lets AIME sort and suggest.</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="faq">
+    <details open><summary>What do I need?</summary><p>Windows 10 or 11 and a $10 plan. The app runs AIME on your computer with nothing else to install. Gmail and Yahoo ask for a special app password; AIME tells you how when you add them.</p></details>
+    <details><summary>Do I need a server?</summary><p>No. The desktop app starts AIME on this computer and stops it when you quit. If you run AIME somewhere else, sign in to that address instead: <code>http://127.0.0.1:7928</code> is this machine's own AIME.</p></details>
+    <details><summary>Where is my mail stored?</summary><p>In AIME's own database on your machine. Nothing is sent anywhere except the model and mail servers you configure.</p></details>
+    <details><summary>Do I need Docker?</summary><p>Only if you run your own mail server that way. Gmail connects from inside AIME.</p></details>
+    <details><summary>Does AIME have a voice?</summary><p>AIME will soon have her own voice, a custom one. We are building out the infrastructure now, and the voice you hear in the desktop app today is a placeholder. It will not stay that way for long.</p></details>
+    <details><summary>Is there a free version?</summary><p>Yes: self-hosting AIME is free and unlimited. The paid plans are for the address, the gate and the memory without running a server.</p></details>
+  </div>
+</div></main>
+
+<footer><div class="row">
+  <a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="eula.html">Licence</a><a href="refunds.html">Refunds</a><a href="https://github.com/Luminous-Works/aime">Source</a><a href="mailto:owner@luminousworksllc.com">owner@luminousworksllc.com</a>
+  <span class="sm">© 2026 Luminous Works LLC · AIME 0.1.2</span>
+</div></footer>
+
+
+</body>
+</html>

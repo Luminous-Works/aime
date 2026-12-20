@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AIME Desktop",
+  "version": "0.1.2",
+  "identifier": "com.luminousworks.aime.desktop",
+  "build": {
+    "frontendDist": "../src"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "AIME Desktop",
+        "width": 1440,
+        "height": 940,
+        "minWidth": 420,
+        "minHeight": 360,
+        "resizable": true,
+        "center": true,
+        "maximized": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "category": "Productivity",
+    "shortDescription": "The assistant that lives in your inbox.",
+    "longDescription": "AIME Desktop wraps your AIME server's dashboard in a native window with a tray icon and notifications for new mail.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "resources": {
+      "aime-server/": "aime-server/"
+    }
+  }
+}

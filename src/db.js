@@ -136,3 +136,10 @@ export async function removeAllow(db, addr) {
   await ensureSchema(db);
   await db.prepare(`DELETE FROM allowlist WHERE addr = ?`).bind(canonicalAddress(addr)).run();
 }
+/** The last letters between AIME and ONE person, oldest first, as the brain reads them. */
+export async function personThread(db, thread, max = 20) {
+  if (!db || !thread) return [];
+  await ensureSchema(db);
+  const { results } = await db.prepare("SELECT direction, body, created_at FROM messages WHERE thread = ? ORDER BY id DESC LIMIT ?").bind(thread, max).all();
+  return (results || []).reverse().map((r) => ({ role: r.direction === "out" ? "assistant" : "user", text: r.body, at: r.created_at }));
+}

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIME</title>
+<style>
+  /* AIME's boot screen: shown while the app wakes up. Bright on dark, big and calm. */
+  :root { --bg:#020609; --bg1:#060d14; --line:#16283a; --green:#2ECC71; --hi:#e8b84b; --ink:#e6f4ec; --dim:#8aa3b4; --bad:#ff6b6b;
+          --mono:"Cascadia Mono","JetBrains Mono",Consolas,monospace; --head:"Rajdhani","Segoe UI",sans-serif; --body:"Segoe UI",system-ui,sans-serif; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; background:radial-gradient(ellipse at 50% 38%, #0b2a1d 0%, var(--bg) 62%); color:var(--ink); font-family:var(--body); overflow:hidden; }
+  main { height:100%; display:grid; place-content:center; justify-items:center; gap:18px; padding:24px; text-align:center; }
+  .logo { font-family:var(--head); font-weight:700; font-size:clamp(64px, 14vw, 120px); letter-spacing:.22em; margin:0 0 0 .22em; color:var(--green);
+          text-shadow:0 0 18px rgba(46,204,113,.55), 0 0 60px rgba(46,204,113,.35); animation:breathe 2.8s ease-in-out infinite; }
+  @keyframes breathe { 50% { text-shadow:0 0 28px rgba(46,204,113,.85), 0 0 90px rgba(46,204,113,.5); } }
+  .tag { font-family:var(--head); font-size:clamp(16px, 2.6vw, 22px); letter-spacing:.08em; color:var(--ink); margin:0; }
+  .tag b { color:var(--hi); font-weight:600; }
+  .bar { width:min(340px, 70vw); height:4px; background:var(--line); border-radius:4px; overflow:hidden; margin-top:10px; }
+  .bar i { display:block; height:100%; width:35%; border-radius:4px; background:linear-gradient(90deg, transparent, var(--green), var(--hi)); animation:slide 1.4s ease-in-out infinite; }
+  @keyframes slide { from { transform:translateX(-120%); } to { transform:translateX(320%); } }
+  #lead { margin:0; min-height:1.4em; color:var(--dim); font-size:14px; letter-spacing:.03em; }
+  details { margin-top:14px; max-width:min(560px, 90vw); text-align:left; color:var(--dim); font-size:12px; }
+  details summary { cursor:pointer; text-align:center; }
+  details p { margin:8px 0 0; line-height:1.5; }
+  code { font-family:var(--mono); color:var(--ink); }
+  #detail { font-family:var(--mono); color:var(--bad); white-space:pre-wrap; }
+  a { color:var(--green); }
+  body.failed .bar { display:none; }
+  body.failed .logo { animation:none; }
+  @media (prefers-reduced-motion: reduce) { .logo, .bar i { animation:none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1 class="logo">AIME</h1>
+  <p class="tag">The assistant that lives in your <b>inbox</b>.</p>
+  <div class="bar" aria-hidden="true"><i></i></div>
+  <p id="lead" role="status">Waking up…</p>
+  <p id="detail"></p>
+  <details id="more">
+    <summary>Details</summary>
+    <p>Opening: <code id="target"></code></p>
+    <p>If it does not come up, the reason is in <code>server.log</code> beside <code>settings.json</code> in AIME Desktop's settings folder.</p>
+    <p><a id="manual" href="#">Open it myself</a> · <a href="index.html">Back to settings</a></p>
+  </details>
+</main>
+<script>
+  const params = new URLSearchParams(location.search);
+  const target = params.get('target') || 'http://127.0.0.1:7928';
+  const problem = params.get('problem') || '';
+  document.getElementById('target').textContent = target;
+  document.getElementById('manual').href = target;
+  if (problem) document.getElementById('detail').textContent = problem;
+  // The app itself moves this window on to AIME the moment it answers, and
+  // reloads this page with the reason if it cannot start. All this page does is
+  // keep the person company, say how long it has been, and, if the app never
+  // comes back to it, look for AIME by itself.
+  const failed = problem.startsWith('AIME could not start');
+  const started = Date.now();
+  const lines = ['Waking up…', 'Opening your mail…', 'Getting your inbox ready…', 'Almost there…'];
+  if (failed) {
+    document.body.classList.add('failed');
+    document.getElementById('more').open = true;
+    document.getElementById('lead').textContent = 'AIME could not start. Close it from the tray and open it again. If it happens twice, the lines below say why.';
+  }
+  async function tick() {
+    const secs = Math.round((Date.now() - started) / 1000);
+    if (!failed) {
+      const base = lines[Math.min(lines.length - 1, Math.floor(secs / 3))];
+      document.getElementById('lead').textContent = secs > 12 ? base + ' · ' + secs + 's' : base;
+    }
+    if (secs >= 25) {
+      try {
+        await fetch(target + '/health', { mode: 'no-cors', cache: 'no-store' });
+        location.replace(target + '/shell');
+        return;
+      } catch (e) { /* not there yet */ }
+    }
+    setTimeout(tick, 1000);
+  }
+  tick();
+</script>
+</body>
+</html>

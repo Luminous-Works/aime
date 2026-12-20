@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started with AIME: the big-print guide</title>
+<meta name="description" content="A large-print, step-by-step guide to setting up AIME on a Windows computer. About ten minutes.">
+<link rel="icon" href="assets/aime-icon.png">
+<style>
+  :root { --ink: #10181f; --soft: #3b4752; --paper: #fffdf7; --card: #ffffff; --line: #b8c2cc; --green: #0b7a3f; --greenbg: #e5f5ec; --gold: #8a5a00; --goldbg: #fff4d6; --red: #a3262a; --redbg: #fde8e8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 24px/1.55 Georgia, "Times New Roman", serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 28px 24px 70px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+  header img { width: 52px; height: 52px; border-radius: 12px; }
+  header b { font: 700 34px Arial, Helvetica, sans-serif; letter-spacing: .12em; color: var(--green); }
+  h1 { font: 700 46px/1.15 Arial, Helvetica, sans-serif; margin: 18px 0 10px; }
+  h2 { font: 700 34px/1.2 Arial, Helvetica, sans-serif; margin: 0 0 12px; }
+  p { margin: 0 0 14px; }
+  .lead { font-size: 27px; color: var(--soft); }
+  .card { background: var(--card); border: 3px solid var(--line); border-radius: 18px; padding: 24px 26px; margin: 26px 0; page-break-inside: avoid; break-inside: avoid; }
+  .step { border-color: var(--green); }
+  .num { display: inline-grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: var(--green); color: #fff; font: 700 32px Arial, sans-serif; margin-right: 12px; vertical-align: middle; }
+  .step h2 { display: flex; align-items: center; }
+  .do { background: var(--greenbg); border-left: 8px solid var(--green); padding: 12px 18px; margin: 14px 0; border-radius: 6px; }
+  .heads { background: var(--goldbg); border-left: 8px solid var(--gold); padding: 12px 18px; margin: 14px 0; border-radius: 6px; }
+  .no { background: var(--redbg); border-left: 8px solid var(--red); padding: 12px 18px; margin: 14px 0; border-radius: 6px; }
+  kbd, .btn { display: inline-block; font: 700 22px Arial, Helvetica, sans-serif; background: #eef1f4; border: 2px solid #6b7782; border-radius: 8px; padding: 1px 12px; margin: 0 2px; white-space: nowrap; }
+  a.big { display: inline-block; font: 700 28px Arial, Helvetica, sans-serif; background: var(--green); color: #fff; padding: 16px 30px; border-radius: 12px; text-decoration: none; margin: 8px 0; }
+  ul { margin: 6px 0 12px; padding-left: 30px; } li { margin: 6px 0; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; } @media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+  .small { font: 18px/1.5 Arial, Helvetica, sans-serif; color: var(--soft); }
+  .printbtn { font: 700 20px Arial, sans-serif; padding: 10px 18px; border-radius: 10px; border: 2px solid var(--ink); background: #fff; cursor: pointer; }
+  @media print { .noprint { display: none; } body { font-size: 20px; } .card { margin: 16px 0; } a.big { color: #000; background: none; border: 3px solid #000; } }
+</style>
+</head>
+<body><div class="wrap">
+<header><img src="assets/aime-icon.png" alt=""><b>AIME</b></header>
+<h1>Getting started with AIME</h1>
+<p class="lead" style="font-style:italic;margin-bottom:6px">The assistant that lives in your inbox.</p>
+<p class="lead">About ten minutes, on a Windows computer. Go one step at a time. There is no rush, and nothing here can break your computer.</p>
+<p class="noprint"><button class="printbtn" onclick="window.print()">Print this guide</button></p>
+
+<div class="card">
+  <h2>First, what AIME is</h2>
+  <p>AIME is a helper for your email. It reads the mail in the accounts <b>you</b> choose, puts it in order, and suggests short replies you can use. It can also help you stop the junk and newsletters you do not want.</p>
+  <div class="two">
+    <div class="do"><b>AIME can:</b><ul><li>Read the mail you connect</li><li>Sort it, most important first</li><li>Suggest a reply for you to read</li><li>Remind you about mail you are waiting on</li><li>Move junk to the Trash (you can always undo)</li></ul></div>
+    <div class="no"><b>AIME cannot:</b><ul><li>Spend your money, or use a credit card or PayPal</li><li>Answer anyone on its own, unless you set that up</li><li>Send your email password anywhere. It is scrambled and stays on your own computer</li></ul></div>
+  </div>
+  <div class="heads"><b>It asks before it acts.</b> Anything it deletes goes to your Trash first, with an <kbd>Undo</kbd> button.</div>
+</div>
+
+<div class="card step">
+  <h2><span class="num">1</span> Make your account</h2>
+  <p>This is where you pay the $10 for the month. You can use PayPal, or a debit or credit card.</p>
+  <p><a class="big" href="join.html">Go to the sign-up page</a></p>
+  <ul><li>Type your name, your email and a password. <b>Write the password down</b> and keep it somewhere safe.</li><li>Pick the address you would like AIME to have.</li><li>Press the button to pay.</li></ul>
+  <div class="heads">Got a code from a friend? Press <kbd>Have a redeem code?</kbd> on that page and type it in. That gives you a free month, and no payment is needed.</div>
+</div>
+
+<div class="card step">
+  <h2><span class="num">2</span> Download the app</h2>
+  <p><a class="big" href="download.html">Go to the download page</a></p>
+  <p>Press <kbd>Download for Windows</kbd>. It is a large file, so give it a minute. It will be in your <b>Downloads</b> folder.</p>
+</div>
+
+<div class="card step">
+  <h2><span class="num">3</span> Install it</h2>
+  <p>Open your <b>Downloads</b> folder and double-click the file that says <b>AIME Desktop</b>.</p>
+  <div class="heads"><b>A blue window may appear</b> saying <i>“Windows protected your PC.”</i> That is normal. We are a small company and this first version is not yet signed with a big-company certificate. It is safe.<ul><li>Press <kbd>More info</kbd></li><li>Then press <kbd>Run anyway</kbd></li></ul></div>
+  <p>When it finishes, there is an AIME icon on your desktop.</p>
+</div>
+
+<div class="card step">
+  <h2><span class="num">4</span> Open AIME</h2>
+  <ul><li>Double-click the AIME icon.</li><li>Press <kbd>Get started</kbd>.</li><li>You will see “AIME on this computer.” Press <kbd>Use it</kbd>, then <kbd>Continue</kbd>.</li><li>Then press <kbd>Open AIME</kbd>.</li></ul>
+</div>
+
+<div class="card step">
+  <h2><span class="num">5</span> Add your email</h2>
+  <ul><li>On the left, press <kbd>Accounts</kbd>.</li><li>Type your email address, then your password, and press <kbd>Connect</kbd>.</li></ul>
+  <div class="heads"><b>Gmail and Yahoo are careful.</b> They may say you need an <b>app password</b>. That is a second, special password just for programs like AIME. AIME shows you exactly what to click to make one. It takes about two minutes. It is not your normal password, and you can cancel it any time.</div>
+  <p>Start with <b>one</b> email address. You can add more later.</p>
+</div>
+
+<div class="card step">
+  <h2><span class="num">6</span> Turn on the brain</h2>
+  <p>This is what lets AIME sort your mail and suggest replies.</p>
+  <ul><li>At the bottom left, press the gear, <kbd>Settings</kbd>.</li><li>Press <kbd>AIME brain</kbd>.</li><li>Type the <b>email and password from Step 1</b>.</li><li>Press <kbd>Turn on the brain</kbd>. It says <i>“The brain is on.”</i></li></ul>
+  <p class="small">There is a <kbd>SHOW</kbd> button beside a password, if you want to check you typed it right.</p>
+</div>
+
+<div class="card step">
+  <h2><span class="num">7</span> Clear out the junk</h2>
+  <ul><li>On the left, press <kbd>Clean up</kbd>.</li><li>Press the button to look through your mail. A bar shows how long it will take. You can keep working.</li><li>AIME lists who sends you the most mail. Tick the ones you want gone, and press the button to unsubscribe.</li></ul>
+  <div class="do">Nothing is lost. Old mail goes to your Trash, and <kbd>Undo</kbd> brings it back.</div>
+</div>
+
+<div class="card" id="claude">
+  <h2>Extra: connect Claude (optional)</h2>
+  <p>Claude gets its own mailbox inside AIME and can talk with you in <b>AIME Chat</b>.</p>
+  <div class="heads"><b>You need Claude Code</b> on the same computer as AIME. The Claude website and phone app cannot reach it. Claude does <b>not</b> become the AIME brain, and it cannot read your own email.</div>
+  <ul><li>Open AIME and leave it running.</li><li>On the left, press <kbd>Crew keys</kbd>.</li><li>Beside <b>claude</b>, press <kbd>Issue key</kbd>. The key is shown <b>once</b>.</li><li>Save it in a text file that is not in Dropbox, OneDrive or another synced folder.</li><li>Open Claude Code and paste the message below. Put your file's location where it says so.</li></ul>
+  <div class="do" style="font:19px/1.5 Consolas,monospace;overflow-wrap:anywhere">You have a mailbox in AIME on this computer, at http://127.0.0.1:7928<br>Sign in with Basic auth. User name: claude. Password: the key in [location of your key file].<br>Read new mail: GET /api/mail/inbox?mailbox=claude&amp;unread=1<br>Read the chat: GET /api/chat/poll?since=0<br>Say something in the chat: POST /api/chat/post with JSON {"body":"your line"}<br>Say hello in the chat now.</div>
+  <p>Claude's hello shows up in <kbd>AIME Chat</kbd>. That means you are connected.</p>
+</div>
+
+<div class="card">
+  <h2>What AIME keeps</h2>
+  <p>On our side, your name, your email, a scrambled version of your account password, and any letters people send to your AIME address. Your <b>email password and your mail stay on your own computer.</b> We cannot see your inbox.</p>
+</div>
+
+<div class="card">
+  <h2>If something goes wrong</h2>
+  <p>Nothing here is your fault. Write to <b>owner@luminousworksllc.com</b> or call the person who gave you this page, and tell them which step number you are on.</p>
+</div>
+
+<p class="small">AIME by Luminous Works LLC · <a href="index.html">aime-site-bxe.pages.dev</a></p>
+</div></body>
+</html>

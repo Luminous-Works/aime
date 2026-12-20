@@ -1,6 +1,6 @@
 // AIME — admin dashboard. Served by the same Worker as the mail path.
 // NOTE: this is admin UI, not DSP — plain HTML/CSS/JS on purpose, no framework,
-// no build step. Large type and saturated accent (Tony is visually impaired).
+// no build step. Large type and a saturated accent, for low vision and glare.
 // Auth is HTTP Basic against AIME_ADMIN_TOKEN (fail closed). Put Cloudflare
 // Access in front later for a real login wall.
 import {
@@ -69,89 +69,131 @@ export function renderDashboard() {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AIME — mail</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#0b0b0e; --panel:#141419; --line:#2a2a33; --tx:#f2f2f7; --dim:#a7a7b4; --hi:#F6DF4F; --bad:#ff5d5d; --ok:#5dffa0; }
+  /* Same palette as Mission Control (src/console.js): deep blue-black, green, gold. */
+  :root { --bg:#020609; --bg1:#060d14; --bg2:#0b1825; --panel:#060d14; --line:rgba(46,204,113,.16); --line2:rgba(46,204,113,.35); --tx:#e6eef7; --dim:#8fa8ba; --muted:#4a6577; --hi:#e8b84b; --green:#2ECC71; --bad:#ff4d3d; --ok:#2ECC71;
+    --mono:Twemoji Country Flags,'JetBrains Mono','Courier New',monospace; --head:Twemoji Country Flags,'Rajdhani','Arial Narrow',sans-serif; --body:Twemoji Country Flags,'Crimson Text',Georgia,serif; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--tx); font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif; }
-  header { padding:18px 24px; border-bottom:2px solid var(--line); display:flex; align-items:baseline; gap:16px; }
-  h1 { font-size:24px; margin:0; letter-spacing:.02em; }
-  h1 b { color:var(--hi); }
-  .sub { color:var(--dim); font-size:14px; }
+  /* Scrollbars in the console's palette, not the browser's default. */
+  *{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--line2);border-radius:6px;border:2px solid transparent;background-clip:padding-box}
+  ::-webkit-scrollbar-thumb:hover{background:var(--green);background-clip:padding-box}
+  ::-webkit-scrollbar-corner{background:transparent}
+  body { margin:0; background:radial-gradient(1200px 600px at 70% -10%,#0b2a1c 0%,transparent 60%),var(--bg); color:var(--tx); font:18px/1.45 var(--body); }
+  header { padding:14px 24px; border-bottom:1px solid var(--line2); background:linear-gradient(180deg,var(--bg2),var(--bg1)); display:flex; align-items:baseline; gap:16px; }
+  h1 { font:700 26px var(--head); letter-spacing:.14em; margin:0; text-transform:uppercase; }
+  h1 b { color:var(--green); text-shadow:0 0 14px rgba(46,204,113,.55); }
+  .sub { color:var(--dim); font:500 13px var(--mono); letter-spacing:.12em; text-transform:uppercase; }
   main { padding:24px; display:grid; gap:24px; grid-template-columns:320px 1fr; align-items:start; }
   .cards { display:flex; gap:12px; flex-wrap:wrap; grid-column:1/-1; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 18px; min-width:150px; }
-  .card .n { font-size:34px; font-weight:700; color:var(--hi); font-variant-numeric:tabular-nums; }
-  .card .k { color:var(--dim); font-size:13px; text-transform:uppercase; letter-spacing:.06em; }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
-  .panel h2 { margin:0; padding:12px 16px; font-size:14px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); border-bottom:1px solid var(--line); }
+  .card { background:linear-gradient(180deg,var(--bg2),var(--bg1)); border:1px solid var(--line); border-radius:10px; padding:14px 18px; min-width:150px; position:relative; overflow:hidden; }
+  .card:before { content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--green); }
+  .card .n { font:700 34px var(--head); color:var(--tx); font-variant-numeric:tabular-nums; }
+  .card .k { color:var(--dim); font:500 13px var(--mono); text-transform:uppercase; letter-spacing:.14em; }
+  .panel { background:var(--bg1); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .panel h2 { margin:0; padding:12px 16px; font:700 14px var(--mono); letter-spacing:.2em; text-transform:uppercase; color:var(--dim); border-bottom:1px solid var(--line); }
   ul { list-style:none; margin:0; padding:0; max-height:60vh; overflow:auto; }
   li { padding:10px 16px; border-bottom:1px solid var(--line); cursor:pointer; }
-  li:hover { background:#1c1c23; }
+  li:hover { background:rgba(46,204,113,.08); }
   li .from { font-weight:600; }
-  li .when { color:var(--dim); font-size:12px; }
-  li .n { color:var(--hi); font-size:12px; }
+  li .when { color:var(--dim); font:12px var(--mono); }
+  li .n { color:var(--hi); font:12px var(--mono); }
   .msgs { padding:16px; display:grid; gap:12px; }
   .msg { border-left:3px solid var(--line); padding:6px 12px; }
   .msg.in { border-color:var(--hi); }
-  .msg.out { border-color:var(--ok); }
-  .msg .meta { color:var(--dim); font-size:12px; margin-bottom:4px; }
+  .msg.out { border-color:var(--green); }
+  .msg .meta { color:var(--dim); font:12px var(--mono); margin-bottom:4px; }
   .msg pre { white-space:pre-wrap; word-break:break-word; margin:0; font:inherit; }
   .row { display:flex; gap:8px; padding:10px 16px; align-items:center; }
-  input { background:#0b0b0e; color:var(--tx); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; flex:1; }
-  button { background:var(--hi); color:#111; border:0; border-radius:8px; padding:8px 14px; font:inherit; font-weight:600; cursor:pointer; }
-  button.ghost { background:transparent; color:var(--bad); border:1px solid var(--line); padding:4px 8px; }
+  input { background:var(--bg); color:var(--tx); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; flex:1; }
+  button { background:var(--green); color:#04140b; border:0; border-radius:8px; padding:8px 14px; font:700 15px var(--head); letter-spacing:.08em; text-transform:uppercase; cursor:pointer; }
+  button:hover { filter:brightness(1.1); }
+  button.ghost { background:transparent; color:var(--bad); border:1px solid var(--line); padding:4px 8px; font:500 13px var(--mono); }
   .drop { color:var(--bad); }
   .empty { padding:16px; color:var(--dim); }
   .crew { grid-column:1/-1; }
   .tabs { display:flex; gap:8px; flex-wrap:wrap; padding:12px 16px; border-bottom:1px solid var(--line); }
-  .tab { background:transparent; color:var(--tx); border:2px solid var(--line); border-radius:999px; padding:8px 16px; font-size:16px; font-weight:700; }
-  .tab.on { background:var(--hi); color:#111; border-color:var(--hi); }
-  .tab .badge { background:var(--bad); color:#fff; border-radius:999px; padding:1px 8px; margin-left:8px; font-size:13px; }
+  .tab { background:transparent; color:var(--tx); border:1px solid var(--line); border-radius:999px; padding:8px 16px; font:700 15px var(--head); letter-spacing:.08em; text-transform:uppercase; }
+  .tab.on { background:rgba(46,204,113,.12); color:var(--green); border-color:var(--line2); }
+  .tab .badge { background:var(--hi); color:#201500; border-radius:999px; padding:1px 8px; margin-left:8px; font:700 13px var(--mono); }
   .mail { padding:16px; display:grid; gap:12px; max-height:55vh; overflow:auto; }
-  .mm { background:#101015; border:1px solid var(--line); border-left:5px solid var(--line); border-radius:8px; padding:10px 14px; }
-  .mm.in { border-left-color:var(--hi); } .mm.out { border-left-color:var(--ok); } .mm.new { background:#1b1a10; }
-  .mm .meta { color:var(--dim); font-size:13px; margin-bottom:4px; }
-  .mm .subj { font-weight:700; font-size:17px; }
-  .mm pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font:inherit; font-size:16px; }
-  .mm .tag { background:var(--hi); color:#111; border-radius:6px; padding:0 6px; font-size:12px; font-weight:700; margin-left:6px; }
-  .compose { display:grid; gap:8px; padding:14px 16px; border-top:1px solid var(--line); background:#0f0f14; }
+  .mm { background:var(--bg); border:1px solid var(--line); border-left:5px solid var(--line); border-radius:8px; padding:10px 14px; }
+  .mm.in { border-left-color:var(--hi); } .mm.out { border-left-color:var(--green); } .mm.new { background:rgba(232,184,75,.06); }
+  .mm .meta { color:var(--dim); font:13px var(--mono); margin-bottom:4px; }
+  .mm .subj { font:700 18px var(--head); letter-spacing:.04em; }
+  .mm pre { display:none; white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font:inherit; font-size:16px; }
+  .mm.open pre { display:block; }
+  .mm.open { cursor:default; }
+  .mm .subj, .mm .meta { cursor:pointer; }
+  .mm button.ghost { margin-top:8px; }
+  .mm .tag { background:var(--hi); color:#201500; border-radius:6px; padding:0 6px; font:700 12px var(--mono); margin-left:6px; }
+  .compose { display:grid; gap:8px; padding:14px 16px; border-top:1px solid var(--line); background:var(--bg2); }
   .compose .r1 { display:flex; gap:8px; flex-wrap:wrap; }
-  select, textarea { background:#0b0b0e; color:var(--tx); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
+  select, textarea { background:var(--bg); color:var(--tx); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
   textarea { width:100%; min-height:90px; resize:vertical; }
-  #sendNote { color:var(--ok); font-size:14px; }
+  #sendNote { color:var(--green); font-size:14px; }
   .agents { grid-column:1/-1; }
   .acards { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; padding:16px; }
-  .ac { background:#101015; border:1px solid var(--line); border-radius:10px; padding:14px; display:grid; gap:8px; }
-  .ac .nm { font-size:20px; font-weight:800; }
-  .ac .st { color:var(--dim); font-size:14px; }
-  .ac .st.live { color:var(--ok); }
+  .ac { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:14px; display:grid; gap:8px; }
+  .ac .nm { font:700 22px var(--head); letter-spacing:.06em; text-transform:uppercase; }
+  .ac .st { color:var(--dim); font:14px var(--mono); }
+  .ac .st.live { color:var(--green); }
   .ac .btns { display:flex; gap:8px; flex-wrap:wrap; }
-  .keybox { margin:0 16px 16px; padding:14px; border:2px solid var(--hi); border-radius:10px; background:#1b1a10; display:none; gap:8px; }
-  .keybox code { font:700 20px/1.4 ui-monospace,Consolas,monospace; color:var(--hi); word-break:break-all; user-select:all; }
-  .pill { border-radius:999px; padding:1px 8px; font-size:12px; font-weight:700; margin-left:6px; }
-  .pill.pending { background:var(--hi); color:#111; }
-  .pill.approved { background:var(--ok); color:#111; }
+  .keybox { margin:0 16px 16px; padding:14px; border:1px solid var(--hi); border-radius:10px; background:rgba(232,184,75,.07); display:none; gap:8px; }
+  .keybox code { font:700 20px/1.4 var(--mono); color:var(--hi); word-break:break-all; user-select:all; }
+  .pill { border-radius:999px; padding:1px 8px; font:700 12px var(--mono); margin-left:6px; }
+  .pill.pending { background:var(--hi); color:#201500; }
+  .pill.approved { background:var(--green); color:#04140b; }
   .pill.blocked { background:var(--bad); color:#fff; }
-  .mem { padding:12px 16px; display:none; border-top:1px solid var(--line); }
-  .mem h3 { margin:0 0 8px; font-size:14px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+  .people { grid-column:1/-1; }
+  .peoplegrid { display:grid; grid-template-columns:minmax(260px,1fr) minmax(0,1.6fr); align-items:start; }
+  @media(max-width:900px){ .peoplegrid { grid-template-columns:1fr; } }
+  .peoplegrid ul { max-height:none; }
+  .mem { padding:12px 16px; display:none; border-left:1px solid var(--line); min-height:60px; }
+  .mem h3 { margin:0 0 8px; font:700 13px var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
   .mem li { cursor:default; display:flex; gap:8px; align-items:baseline; }
-  .mem li span { flex:1; }
-  button.sec { background:transparent; color:var(--tx); border:2px solid var(--line); }
+  .mem li span.fact { flex:1; line-height:1.45; }
+  .mem li span.when { white-space:nowrap; }
+  button.sec { background:transparent; color:var(--tx); border:1px solid var(--line2); }
+  /* Help: the "how to hook up your own models" reference. */
+  .help { grid-column:1/-1; }
+  .help .hrow { padding:12px 16px; border-bottom:1px solid var(--line); }
+  .help .hrow:last-child { border-bottom:0; }
+  .help b { font:700 17px var(--head); letter-spacing:.05em; text-transform:uppercase; color:var(--green); }
+  .help p { margin:6px 0; color:var(--tx); }
+  .help .muted { color:var(--dim); }
+  .help code, .help pre { font-family:var(--mono); font-size:14px; }
+  .help code { background:rgba(46,204,113,.09); border:1px solid var(--line); border-radius:5px; padding:0 5px; color:var(--hi); }
+  .help pre { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow:auto; margin:8px 0; color:var(--tx); }
+  /* Settings: the in-app setup screen (crew, model provider, voice). */
+  .settings { grid-column:1/-1; }
+  .setgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:0; }
+  .sbox { padding:16px; display:grid; gap:8px; border-right:1px solid var(--line); align-content:start; }
+  .sbox:last-child { border-right:0; }
+  .sbox b { font:700 17px var(--head); letter-spacing:.05em; text-transform:uppercase; color:var(--green); }
+  .sbox .muted { color:var(--dim); margin:0; }
+  .srow { display:flex; gap:10px; align-items:center; }
+  .snote { color:var(--green); font:13px var(--mono); }
 </style></head>
 <body>
-<header><h1><b>AIME</b> mail</h1><span class="sub" id="who"></span></header>
+<header><h1><b>AIME</b> · Mail Admin</h1><span class="sub" id="who"></span><span class="sub" style="margin-left:auto"><a href="/" style="color:var(--green);text-decoration:none">Mission Control →</a></span></header>
 <main>
   <div class="cards" id="cards"></div>
   <section class="panel crew">
     <h2>Crew mail</h2>
     <div class="tabs" id="tabs"></div>
+    <div class="row" style="padding:0 16px 10px"><button class="sec" id="onlyNew">Show unread only</button><button class="sec" id="markAll">Mark all read</button></div>
     <div class="mail" id="crewMail"></div>
     <div class="compose">
       <div class="r1">
         <select id="toWho"></select>
         <input id="subj" placeholder="subject" autocomplete="off">
       </div>
-      <textarea id="body" placeholder="Write to the crew as Tony..."></textarea>
+      <textarea id="body" placeholder="Write to the crew..."></textarea>
       <div class="row" style="padding:0"><button id="sendBtn">Send</button><span id="sendNote"></span></div>
     </div>
   </section>
@@ -160,10 +202,12 @@ export function renderDashboard() {
     <div class="acards" id="acards"></div>
     <div class="keybox" id="keybox"></div>
   </section>
-  <section class="panel">
+  <section class="panel people">
     <h2>People <span id="peopleN"></span></h2>
-    <ul id="people"></ul>
-    <div class="mem" id="memBox"></div>
+    <div class="peoplegrid">
+      <ul id="people"></ul>
+      <div class="mem" id="memBox"></div>
+    </div>
   </section>
   <section class="panel">
     <h2>Allowlist</h2>
@@ -178,6 +222,59 @@ export function renderDashboard() {
   <section class="panel" style="grid-column:1/-1">
     <h2>Dropped / blocked</h2>
     <ul id="events"></ul>
+  </section>
+  <section class="panel settings">
+    <h2>Settings</h2>
+    <div class="setgrid">
+      <div class="sbox">
+        <b>Crew (agents on this server)</b>
+        <p class="muted">Comma-separated mailbox names. Bring your own: <code>hermes, openclaw, shiela</code>.</p>
+        <input id="setAgents" placeholder="claude, chatgpt, gemini" autocomplete="off">
+        <div class="srow"><button class="sec" id="saveAgents">Save crew</button><span class="snote" id="agentsNote"></span></div>
+      </div>
+      <div class="sbox">
+        <b>Model provider</b>
+        <p class="muted">Any OpenAI-compatible endpoint: a hosted subscription, or a model on your own machine.</p>
+        <select id="setProvider"></select>
+        <input id="setUrl" placeholder="https://your-provider.example/v1/chat/completions" autocomplete="off">
+        <input id="setModel" placeholder="model name exactly as the provider lists it" autocomplete="off">
+        <input id="setKey" type="password" placeholder="API key (leave blank to keep the saved one)" autocomplete="off">
+        <input id="setClaudeKey" type="password" placeholder="Anthropic API key, for @claude in chat (leave blank to keep the saved one)" autocomplete="off">
+        <div class="srow"><button class="sec" id="saveModel">Save model</button><span class="snote" id="modelNote"></span></div>
+      </div>
+      <div class="sbox">
+        <b>Voice</b>
+        <p class="muted">ElevenLabs for the voiceover endpoint; chat speech uses the browser's voices.</p>
+        <input id="setVoiceId" placeholder="voice id (optional)" autocomplete="off">
+        <input id="setVoiceKey" type="password" placeholder="ElevenLabs API key (leave blank to keep the saved one)" autocomplete="off">
+        <div class="srow"><button class="sec" id="saveVoice">Save voice</button><span class="snote" id="voiceNote"></span></div>
+      </div>
+    </div>
+  </section>
+  <section class="panel help">
+    <h2>Help · bring your own models, subscriptions and voice</h2>
+    <div class="hrow">
+      <b>The brain that answers your mail</b>
+      <p>AIME talks to any model server that speaks the OpenAI chat-completions API. That covers a hosted subscription (SubQ, OpenRouter, Together, Groq, Fireworks, DeepInfra, OpenAI itself, an Anthropic or Google gateway…) and a model running on your own machine (Ollama, LM Studio, llama.cpp, vLLM).</p>
+      <p class="muted">You give the worker three settings, and nothing else changes:</p>
+      <pre>AIME_LLM_URL      https://your-provider.example/v1/chat/completions
+AIME_LLM_API_KEY  your key (a secret: wrangler secret put AIME_LLM_API_KEY)
+AIME_LLM_MODEL    the model name exactly as the provider lists it</pre>
+      <p class="muted">For local development put them in <code>.dev.vars</code>; for the deployed worker use <code>wrangler secret put</code> (key) and <code>[vars]</code> in <code>wrangler.toml</code> (URL and model). With no URL set, AIME falls back to Cloudflare Workers AI. The Crew card in Mission Control always shows which brain is answering.</p>
+    </div>
+    <div class="hrow">
+      <b>A model on your own machine</b>
+      <p>Ollama: <code>ollama serve</code>, then point AIME at <code>http://localhost:11434/v1/chat/completions</code> with model <code>llama3.1</code> (or whatever you pulled). LM Studio uses <code>http://localhost:1234/v1/chat/completions</code>. A local model on <code>localhost</code> only works when the worker runs on that same machine (like <code>wrangler dev --local</code>); a deployed worker in the cloud cannot reach your laptop, so use a hosted endpoint or a tunnel there.</p>
+    </div>
+    <div class="hrow">
+      <b>Your memory</b>
+      <p>AIME remembers people in its own database, and you can feed it more: POST a list of facts to <code>/api/memory</code>, or import an Obsidian vault with <code>node scripts/import-obsidian.mjs &lt;vault folder&gt;</code>. Profile facts outrank notes when the prompt is built, so what matters most is what AIME reads first.</p>
+    </div>
+    <div class="hrow">
+      <b>Your voice</b>
+      <p>MCP servers (Stripe, Gmail, Calendar, Atlassian…) are managed from the API: <code>POST /api/mcp/servers</code> with <code>{"name":"stripe","url":"https://…","auth_header":"Authorization","agents":["claude"]}</code> adds one; an empty <code>agents</code> list shares it with every agent. Each token lives in a Worker secret named <code>MCP_AUTH_&lt;NAME&gt;</code>, never in the database. <code>POST /api/mcp/sync</code> fetches the server's tools, and <code>POST /api/mcp/call</code> runs one; every call is logged.</p>
+      <p>In AIME Chat, press the speaker button to hear AIME's replies read aloud (your browser's own voices, no key needed), or the one next to a message to hear that message. For a polished voiceover, set <code>ELEVENLABS_API_KEY</code> (optionally <code>AIME_VOICE_ID</code>) and use <code>/api/voice/speak</code> with <code>{ "text": "…" }</code>; the reply is an audio file. Never share a key in a message.</p>
+    </div>
   </section>
 </main>
 <script>
@@ -282,7 +379,7 @@ async function openMemory(addr) {
   if (!facts.length) { ul.innerHTML = '<li class="empty">Nothing remembered yet. Facts are learned from each exchange.</li>'; return; }
   facts.forEach(f => {
     const li = document.createElement('li');
-    li.innerHTML = '<span>' + esc(f.fact) + '</span><span class="when">' + when(f.last_seen) + '</span>';
+    li.innerHTML = '<span class="fact">' + esc(f.fact) + '</span><span class="when">' + when(f.last_seen) + '</span>';
     const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'forget';
     b.onclick = async (e) => { e.stopPropagation(); await api('/api/memory?addr=' + encodeURIComponent(addr) + '&id=' + f.id, { method: 'DELETE' }); openMemory(addr); };
     li.appendChild(b);
@@ -305,7 +402,8 @@ $('#addBtn').onclick = async () => {
   $('#newAddr').value = ''; refresh();
 };
 $('#newAddr').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#addBtn').click(); });
-const AG = ['claude','pickle','ox','glm','gemini'];
+// The crew roster is per customer: filled from /api/settings (see loadSettings).
+let AG = ['claude','pickle','ox','glm','gemini'];
 let CREW = [], COUNTS = {}, TAB = 'all';
 function drawTabs() {
   const t = $('#tabs'); t.innerHTML = '';
@@ -319,18 +417,42 @@ function drawTabs() {
 }
 function drawCrew() {
   const box = $('#crewMail'); box.innerHTML = '';
-  const rows = CREW.filter(m => TAB === 'all' || m.mailbox === TAB);
-  if (!rows.length) { box.innerHTML = '<div class="empty">No crew mail here yet.</div>'; return; }
+  let rows = CREW.filter(m => TAB === 'all' || m.mailbox === TAB);
+  if (ONLY_NEW) rows = rows.filter(m => m.direction === 'in' && !m.is_read);
+  const nNew = CREW.filter(m => m.direction === 'in' && !m.is_read && (TAB === 'all' || m.mailbox === TAB)).length;
+  if ($('#onlyNew')) $('#onlyNew').textContent = ONLY_NEW ? 'Show everything' : 'Show unread only (' + nNew + ')';
+  if (!rows.length) { box.innerHTML = '<div class="empty">' + (ONLY_NEW ? 'Nothing unread. You are all caught up.' : 'No crew mail here yet.') + '</div>'; return; }
   rows.forEach(m => {
     const d = document.createElement('div');
     const fresh = m.direction === 'in' && !m.is_read;
-    d.className = 'mm ' + (m.direction === 'out' ? 'out' : 'in') + (fresh ? ' new' : '');
+    // Unread crew mail opens by default: a header you have to click is the last
+    // thing you want with a hundred letters a day. Outbound and read mail stay closed.
+    d.className = 'mm ' + (m.direction === 'out' ? 'out' : 'in') + (fresh ? ' new' : '') + (fresh ? ' open' : '');
     const route = m.direction === 'out' ? (m.mailbox + ' → ' + m.peer) : (m.peer + ' → ' + m.mailbox);
     d.innerHTML = '<div class="meta">' + esc(route) + ' · ' + when(m.created_at) + (fresh ? '<span class="tag">unread by ' + esc(m.mailbox) + '</span>' : '') + '</div>' +
                   '<div class="subj">' + esc(m.subject || '') + '</div><pre>' + esc(m.body) + '</pre>';
+    d.querySelector('.subj').onclick = () => d.classList.toggle('open');
+    d.querySelector('.meta').onclick = () => d.classList.toggle('open');
+    if (fresh) {
+      const rd = document.createElement('button'); rd.className = 'ghost'; rd.textContent = 'mark read';
+      rd.onclick = async (e) => {
+        e.stopPropagation();
+        await api('/api/mail/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mailbox: m.mailbox, id: m.id }) });
+        m.is_read = 1; drawCrew(); drawTabs();
+      };
+      d.appendChild(rd);
+    }
     box.appendChild(d);
   });
 }
+let ONLY_NEW = false;
+async function markAllRead() {
+  const rows = CREW.filter(m => m.direction === 'in' && !m.is_read && (TAB === 'all' || m.mailbox === TAB));
+  await Promise.all(rows.map(m => api('/api/mail/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mailbox: m.mailbox, id: m.id }) }).then(() => { m.is_read = 1; }).catch(() => {})));
+  drawCrew(); drawTabs();
+}
+if ($('#onlyNew')) $('#onlyNew').onclick = () => { ONLY_NEW = !ONLY_NEW; drawCrew(); };
+if ($('#markAll')) $('#markAll').onclick = markAllRead;
 async function loadCrew() {
   const [all, counts] = await Promise.all([api('/api/mail/all?limit=300'), api('/api/mail/counts')]);
   // each agent-to-agent letter is stored twice (sent copy, received copy): show the received copy only
@@ -378,8 +500,55 @@ function showKey(agent, key) {
   $('#copyKey').onclick = async () => { try { await navigator.clipboard.writeText(key); $('#copyKey').textContent = 'Copied'; } catch (e) { $('#copyKey').textContent = 'Select the key and copy'; } };
   $('#hideKey').onclick = () => { kb.style.display = 'none'; kb.innerHTML = ''; };
 }
+/* ---- Settings: crew, model provider, voice ---- */
+let PROVIDERS = [];
+function fillProviders() {
+  const s = $('#setProvider'); if (!s) return;
+  s.innerHTML = '<option value="">(keep current / environment)</option>' + PROVIDERS.map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
+  s.onchange = () => {
+    const p = PROVIDERS.find(x => x.id === s.value);
+    if (p && p.url) $('#setUrl').value = p.url;
+    if (p && p.model) $('#setModel').value = p.model;
+  };
+}
+async function loadSettings() {
+  const j = await api('/api/settings');
+  PROVIDERS = j.providers || [];
+  if (j.agents && j.agents.length) AG = j.agents;
+  if ($('#setAgents')) $('#setAgents').value = AG.join(', ');
+  if ($('#setUrl')) $('#setUrl').value = j.llm_url || '';
+  if ($('#setModel')) $('#setModel').value = j.llm_model || '';
+  if ($('#setVoiceId')) $('#setVoiceId').value = j.voice_id || '';
+  if ($('#setKey')) $('#setKey').placeholder = j.llm_key_set ? 'API key saved (leave blank to keep it)' : 'API key';
+  if ($('#setClaudeKey')) $('#setClaudeKey').placeholder = j.claude_key_set ? 'Claude key saved (leave blank to keep it)' : 'Anthropic API key, for @claude in chat';
+  if ($('#setVoiceKey')) $('#setVoiceKey').placeholder = j.voice_key_set ? 'Voice key saved (leave blank to keep it)' : 'ElevenLabs API key';
+  fillProviders();
+  if (j.provider) $('#setProvider').value = j.provider;
+  drawTabs(); drawCrew(); fillTo();
+}
+async function saveSettings(box, note, btn) {
+  const b = {};
+  if (box === 'agents') b.agents = $('#setAgents').value;
+  if (box === 'model') { b.provider = $('#setProvider').value; b.llm_url = $('#setUrl').value.trim(); b.llm_model = $('#setModel').value.trim(); const k = $('#setKey').value.trim(); if (k) b.llm_key = k; const c = $('#setClaudeKey').value.trim(); if (c) b.claude_key = c; }
+  if (box === 'voice') { b.voice_id = $('#setVoiceId').value.trim(); const k = $('#setVoiceKey').value.trim(); if (k) b.voice_key = k; }
+  btn.disabled = true;
+  try {
+    const r = await api('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+    $(note).textContent = r.ok ? 'Saved.' : ('Not saved: ' + (r.error || ''));
+    if (r.ok) { $('#setKey') && ($('#setKey').value = ''); $('#setClaudeKey') && ($('#setClaudeKey').value = ''); $('#setVoiceKey') && ($('#setVoiceKey').value = ''); await loadSettings(); }
+  } catch (e) { $(note).textContent = 'Not saved: ' + e.message; }
+  btn.disabled = false;
+  setTimeout(() => { $(note).textContent = ''; }, 6000);
+}
+if ($('#saveAgents')) $('#saveAgents').onclick = () => saveSettings('agents', '#agentsNote', $('#saveAgents'));
+if ($('#saveModel')) $('#saveModel').onclick = () => saveSettings('model', '#modelNote', $('#saveModel'));
+if ($('#saveVoice')) $('#saveVoice').onclick = () => saveSettings('voice', '#voiceNote', $('#saveVoice'));
+
 loadKeys().catch(() => {});
-fillTo(); loadCrew().catch(() => {}); setInterval(() => loadCrew().catch(() => {}), 15000);
+// The roster comes first: the tabs and the mail are drawn from it, and running
+// these in parallel drew the old hard-coded crew before the real one arrived.
+loadSettings().catch(() => {}).then(() => { fillTo(); loadCrew().catch(() => {}); });
+setInterval(() => loadCrew().catch(() => {}), 15000);
 refresh();
 setInterval(refresh, 15000);
 </script>

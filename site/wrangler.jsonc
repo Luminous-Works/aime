@@ -1,0 +1,27 @@
+// The website, a Cloudflare Pages project deployed from inside this folder:
+//
+//   cd site; npx wrangler pages deploy . --project-name aime-site
+//
+// From above it, the pages go up without functions/ and signup is gone.
+// This must stay a .jsonc: wrangler looks up the folders for one before it looks
+// here for a .toml, and would use the AIME Worker's settings instead.
+//
+// With this file present it, not the dashboard, sets the plain variables below.
+// Secrets stay out of it: PAYPAL_CLIENT_SECRET and PAYPAL_WEBHOOK_ID are set with
+//   npx wrangler pages secret put <NAME> --project-name aime-site
+{
+  "name": "aime-site",
+  "pages_build_output_dir": ".",
+  "compatibility_date": "2026-12-15",
+  // The customer table lives in the same D1 the AIME Worker uses.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "aime", "database_id": "6d6b307e-947a-40b3-9101-860a28cc8776" }
+  ],
+  // The hosted brain (/api/brain) runs on Workers AI.
+  "ai": { "binding": "AI" },
+  "vars": {
+    "PAYPAL_ENV": "live",
+    "PAYPAL_CLIENT_ID": "BAAjfPW9cdl2eVzXUf4UGWEjkq4C3YiDviyMuAYNV-knKIZ9zmJfUGMEmmhSG_n6VGfpcA-4-FN6Pxk148",
+    "PAYPAL_PLAN_PERSONAL": "P-6Y083227WN2665949NMR5XSY"
+  }
+}

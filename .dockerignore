@@ -1,0 +1,8 @@
+node_modules
+.wrangler
+.git
+.github
+*.log
+.dev.vars
+docs
+test

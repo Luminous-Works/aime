@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIME</title>
+<style>
+  :root { --bg:#020609; --bg1:#060d14; --bg2:#0b1825; --line:#16283a; --green:#2ECC71; --hi:#e8b84b; --ink:#cfe3d8; --dim:#7d95a6; --bad:#e05555;
+          --mono:"Cascadia Mono","JetBrains Mono",Consolas,monospace; --head:"Rajdhani","Segoe UI",sans-serif; --body:"Segoe UI",system-ui,sans-serif; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; background:var(--bg); color:var(--ink); font-family:var(--body); }
+  .mark { display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--line); letter-spacing:.12em; font-family:var(--head); font-weight:700; font-size:14px; }
+  .mark b { color:var(--green); font-size:18px; }
+  .mark span { color:var(--dim); font-weight:500; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--dim); margin-left:auto; }
+  .dot.ok { background:var(--green); box-shadow:0 0 8px var(--green); }
+  .dot.bad { background:var(--bad); }
+  main { padding:18px; display:grid; gap:14px; max-width:720px; }
+  h1 { font-family:var(--head); font-size:18px; margin:0; letter-spacing:.06em; }
+  p { margin:0; color:var(--dim); font-size:13px; line-height:1.5; }
+  label { display:block; font-family:var(--mono); font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin-bottom:5px; }
+  input { width:100%; padding:10px 12px; background:var(--bg2); border:1px solid var(--line); color:var(--ink); font-family:var(--mono); font-size:13px; border-radius:2px; }
+  input:focus { outline:none; border-color:var(--green); }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:560px) { .row { grid-template-columns:1fr; } }
+  .btns { display:flex; gap:10px; align-items:center; }
+  button { padding:10px 16px; background:transparent; border:1px solid var(--green); color:var(--green); font-family:var(--head); font-weight:600; letter-spacing:.08em; text-transform:uppercase; font-size:12px; cursor:pointer; border-radius:2px; }
+  button:hover { background:rgba(46,204,113,.1); }
+  button.primary { background:var(--green); color:var(--bg); }
+  button.primary:hover { filter:brightness(1.1); }
+  button:disabled { opacity:.5; cursor:default; }
+  .pw { display:flex; gap:6px; }
+  .adv { margin-top:12px; font-size:13px; opacity:.75; }
+  .adv summary { cursor:pointer; }
+  .pw input { flex:1; }
+  .pw button { padding:0 10px; font-size:11px; border-color:var(--line); color:var(--dim); }
+  .pw button:hover { border-color:var(--green); color:var(--green); background:transparent; }
+  #status, #setstatus { font-family:var(--mono); font-size:12px; color:var(--dim); min-height:1.4em; }
+  #status.ok, #setstatus.ok { color:var(--green); } #status.bad, #setstatus.bad { color:var(--bad); }
+  .card { background:var(--bg1); border:1px solid var(--line); padding:12px 14px; font-family:var(--mono); font-size:12px; white-space:pre-wrap; }
+  #counts { max-height:240px; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent; display:none; }
+  #counts:hover { scrollbar-color:var(--green) transparent; }
+  #counts::-webkit-scrollbar { width:10px; }
+  #counts::-webkit-scrollbar-track { background:transparent; }
+  #counts::-webkit-scrollbar-thumb { background:var(--line); border:2px solid var(--bg1); border-radius:5px; }
+  #counts:hover::-webkit-scrollbar-thumb { background:var(--green); }
+  .prefs { background:var(--bg1); border:1px solid var(--line); padding:14px; display:grid; gap:12px; }
+  .check { display:flex; align-items:center; gap:8px; text-transform:none; letter-spacing:0; font-size:12px; color:var(--ink); margin:0; cursor:pointer; }
+  .check input { width:auto; accent-color:var(--green); }
+  .row2 { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  #updatestatus { font-family:var(--mono); font-size:12px; color:var(--dim); }
+  .ver { font-family:var(--mono); font-size:11px; color:var(--dim); }
+  .hidden { display:none !important; }
+
+  /* Get Started: a first-run welcome, not a settings page. */
+  .welcome { max-width:640px; margin:7vh auto 0; padding:0 18px; display:grid; gap:16px; text-align:center; }
+  .welcome .big { font-family:var(--head); font-size:36px; letter-spacing:.12em; color:var(--ink); }
+  .welcome .big b { color:var(--green); }
+  .welcome .sub { font-size:15px; color:var(--dim); line-height:1.55; }
+  .welcome .steps { display:grid; gap:8px; text-align:left; background:var(--bg1); border:1px solid var(--line); padding:14px 16px; font-family:var(--mono); font-size:12px; color:var(--dim); }
+  .welcome .steps b { color:var(--ink); }
+  .welcome .btns { justify-content:center; flex-wrap:wrap; }
+  .welcome button.primary { padding:12px 28px; font-size:14px; }
+  .welcome .fine { font-family:var(--mono); font-size:11px; color:var(--dim); }
+  .welcome .form { display:grid; gap:10px; text-align:left; }
+  .welcome .form input { padding:11px 13px; font-size:13px; }
+  .found { display:flex; align-items:center; gap:10px; justify-content:space-between; text-align:left; }
+  .found .state { display:flex; align-items:center; gap:8px; }
+  .found .name { color:var(--ink); font-weight:600; }
+</style>
+</head>
+<body>
+<div class="mark" id="mark"><b>AIME</b> DESKTOP <span id="markSub">· GET STARTED</span><div class="dot" id="dot"></div></div>
+
+<!-- First run: welcome, then sign in, then mail. Three short steps. -->
+<section id="view-getstarted">
+  <div class="welcome" id="step-welcome">
+    <div class="big">Welcome to <b>AIME</b></div>
+    <div class="sub" style="font-size:20px;color:var(--ink)">The assistant that lives in your inbox.</div>
+    <div class="sub">It reads your mail, tells you what wants you first, and suggests replies in your voice.</div>
+    <div class="steps">
+      <div><b>1.</b> Sign in to your AIME account.</div>
+      <div><b>2.</b> Connect your email.</div>
+      <div><b>3.</b> Start saving time: Inbox, Triage and Daily Brief are waiting.</div>
+    </div>
+    <div class="btns"><button class="primary" id="begin">Get started</button></div>
+    <div class="fine" id="welcomenote"></div>
+  </div>
+
+  <div class="welcome hidden" id="step-signin">
+    <div class="big">Sign in to <b>AIME</b></div>
+    <div class="sub" id="signinLead">Type the email and password you made on the AIME website. That is all.</div>
+    <div class="found card" id="foundLocal" style="display:none">
+      <div class="state"><span class="dot ok"></span><div><div class="name">AIME on this computer</div><div class="ver" id="foundUrl"></div></div></div>
+      <button class="primary" id="useLocal">Use it</button>
+    </div>
+    <div class="form" id="signinForm">
+      <div><label for="on-username">Your email</label><input id="on-username" placeholder="The email you signed up with" autocomplete="username" spellcheck="false"></div>
+      <div><label for="on-password">Your password</label><div class="pw"><input id="on-password" type="password" autocomplete="current-password"><button type="button" id="on-reveal" aria-label="Show password" aria-pressed="false">Show</button></div></div>
+      <details class="adv"><summary>Advanced (most people never need this)</summary>
+        <div><label for="on-url">AIME address</label><input id="on-url" placeholder="Leave empty. We find it for you." autocomplete="off" spellcheck="false"></div>
+      </details>
+    </div>
+    <div id="status"></div>
+    <div class="btns">
+      <button class="primary" id="signin">Sign in</button>
+      <button id="skip">Skip for now</button>
+    </div>
+    <div class="fine">The sign-in stays on this machine only. Stuck? Write to <a href="mailto:owner@luminousworksllc.com?subject=Help%20signing%20in%20to%20AIME">owner@luminousworksllc.com</a>. A person reads it.</div>
+  </div>
+
+  <div class="welcome hidden" id="step-mail">
+    <div class="big">Connect <b>your mail</b></div>
+    <div class="sub">AIME reads your Inbox, Triage and Daily Brief from the accounts you add. Your mail passwords are scrambled on this computer and never leave it.</div>
+    <div class="steps">
+      <div><b>1.</b> Press Open AIME.</div>
+      <div><b>2.</b> Go to <b>Accounts</b> and add your email address. AIME works out the rest and tells you if Gmail or Yahoo wants a special app password.</div>
+      <div><b>3.</b> Press the gear (<b>Settings</b>), then <b>AIME brain</b>, and sign in with the email and password you made on the AIME website. That turns on the sorting and suggesting. There is no key to type.</div>
+      <div>AIME never answers anyone for you unless you set that up, and it cannot spend your money.</div>
+    </div>
+    <div class="btns"><button class="primary" id="openAime">Open AIME</button></div>
+  </div>
+</section>
+
+<!-- After setup: settings, opened on purpose (tray, or "Settings" below). -->
+<section id="view-settings" class="hidden">
+  <main>
+    <h1>Settings</h1>
+    <div class="prefs">
+      <label class="check"><input type="checkbox" id="launch"> Launch on startup</label>
+      <label class="check"><input type="checkbox" id="tray"> Minimize to tray when closing the window</label>
+      <label class="check"><input type="checkbox" id="local"> Run AIME on this computer (starts and stops with the app)</label>
+      <div class="ver" id="serverstatus"></div>
+      <div class="row2">
+        <button id="updates">Check for updates</button>
+        <span id="updatestatus">You are on AIME Desktop 0.1.2.</span>
+      </div>
+      <div class="ver">Version 0.1.2</div>
+    </div>
+
+    <h1>Connection</h1>
+    <p class="ver" id="connLine"></p>
+    <div class="btns">
+      <button id="check">Check now</button>
+      <button id="dash">Open AIME</button>
+      <button id="reconnect">Change connection</button>
+    </div>
+    <div id="setstatus"></div>
+    <div class="card" id="counts"></div>
+    <p>New mail arrives as a desktop notification while the tray icon stays in the background. Click it to come back here.</p>
+  </main>
+</section>
+
+<script>
+  const SITE = 'https://aime-site-bxe.pages.dev';
+  const T = window.__TAURI__;
+  const invoke = T ? T.core.invoke : async () => { throw new Error('This window runs inside AIME Desktop only.'); };
+  const $ = (id) => document.getElementById(id);
+  const setStatus = (text, cls) => {
+    const s = $('status');
+    if (s) { s.textContent = text; s.className = cls || ''; }
+    if ($('dot')) $('dot').className = 'dot' + (cls === 'ok' ? ' ok' : cls === 'bad' ? ' bad' : '');
+  };
+  const show = (view) => {
+    $('view-getstarted').classList.toggle('hidden', view !== 'getstarted');
+    $('view-settings').classList.toggle('hidden', view !== 'settings');
+  };
+  const step = (id) => {
+    for (const s of ['step-welcome', 'step-signin', 'step-mail']) $(s).classList.toggle('hidden', s !== id);
+  };
+
+  let saved = { url: '', username: '', password: '' };
+  let localSignIn = null;
+
+  async function load() {
+    try {
+      const s = await invoke('get_settings');
+      saved = s || saved;
+    } catch (e) { /* first run inside an older shell */ }
+    try {
+      localSignIn = await invoke('get_local_sign_in');
+    } catch (e) { localSignIn = null; }
+    // First run: nothing saved yet -> the welcome. After that the app opens on
+    // AIME itself (the Rust side) and this page is only the Settings view.
+    if (!saved.url) {
+      show('getstarted');
+      $('welcomenote').textContent = localSignIn
+        ? 'Found AIME on this computer.'
+        : 'No AIME was found on this computer; you can enter a server address yourself.';
+    } else {
+      show('settings');
+      $('markSub').textContent = '· SETTINGS';
+      $('setstatus').textContent = 'Connected to ' + saved.url;
+      if ($('connLine')) $('connLine').textContent = 'Signed in as ' + (saved.username || 'owner') + '.';
+      $('setstatus').className = 'ok';
+    }
+    $('on-url').value = saved.url || '';
+    try {
+      const p = await invoke('get_prefs');
+      $('launch').checked = !!p.launch_at_startup;
+      $('tray').checked = !!p.minimize_to_tray;
+      $('local').checked = !!p.server_local;
+    } catch (e) { /* prefs are optional */ }
+    try {
+      const st = await invoke('server_status');
+      $('serverstatus').textContent = 'AIME server: ' + st.state;
+    } catch (e) { /* older shell */ }
+  }
+
+  // Step 1 -> 2: sign in. The local AIME is offered as a one-click choice.
+  $('begin').onclick = () => {
+    step('step-signin');
+    if (localSignIn) {
+      $('foundLocal').style.display = 'flex';
+      $('foundUrl').textContent = localSignIn.url + ' · signed in as ' + localSignIn.username;
+      $('on-url').value = localSignIn.url;
+      $('on-username').value = localSignIn.username;
+    }
+    $('signinLead').textContent = localSignIn
+      ? 'AIME on this computer is ready: use it, or sign in to another AIME.'
+      : 'Type the email and password you made on the AIME website. That is all.';
+  };
+  let useLocal = false;
+  $('useLocal').onclick = () => {
+    useLocal = true;
+    $('signin').textContent = 'Continue';
+    setStatus('Using the AIME on this computer.', 'ok');
+  };
+
+  $('signin').onclick = async () => {
+    const btn = $('signin');
+    btn.disabled = true;
+    let details = useLocal && localSignIn
+      ? localSignIn
+      : { url: $('on-url').value, username: $('on-username').value, password: $('on-password').value };
+    setStatus('Signing in...');
+    try {
+      // Nobody types an address: the website knows where this person's AIME lives.
+      if (!useLocal && !details.url.trim()) {
+        let f, j = {};
+        try {
+          f = await fetch(SITE + '/api/find', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: details.username, password: details.password }) });
+          j = await f.json().catch(() => ({}));
+        } catch (e) { throw new Error('I could not reach the AIME website. Check that this computer is online and try again.'); }
+        if (!f.ok || !j.url) throw new Error(j.error || 'Something went wrong. Try again, or write to owner@luminousworksllc.com.');
+        details = { url: j.url, username: details.username, password: details.password };
+        $('on-url').value = j.url;
+      }
+      const r = await invoke('save_settings', { server: details });
+      setStatus('Signed in. ' + r.unread + ' unread.', 'ok');
+      step('step-mail');
+    } catch (e) {
+      setStatus(String(e), 'bad');
+    }
+    btn.disabled = false;
+  };
+
+  $('skip').onclick = () => step('step-mail');
+  $('openAime').onclick = async () => {
+    try {
+      await invoke('open_dashboard_window', { url: $('on-url').value });
+    } catch (e) {
+      setStatus(String(e), 'bad');
+    }
+  };
+
+  // Preferences save as each box is toggled.
+  const savePrefs = async () => {
+    try {
+      const p = await invoke('save_prefs', { prefs: { launch_at_startup: $('launch').checked, minimize_to_tray: $('tray').checked, server_local: $('local').checked } });
+      if (p && p.server_local) $('on-url').value = $('on-url').value || 'http://127.0.0.1:7928';
+    } catch (e) { $('setstatus').textContent = String(e); }
+  };
+  $('launch').onchange = savePrefs;
+  $('tray').onchange = savePrefs;
+  $('local').onchange = savePrefs;
+
+  if (T && T.event) {
+    T.event.listen('server-status', (e) => {
+      const st = e.payload || {};
+      $('serverstatus').textContent = 'AIME server: ' + (st.state || (st.running ? 'running' : 'stopped'));
+    });
+  }
+
+  $('updates').onclick = () => {
+    $('updatestatus').textContent = 'You have AIME Desktop 0.1.2. New versions are on the download page.';
+  };
+
+  $('check').onclick = async () => {
+    $('setstatus').textContent = 'Checking...';
+    try { const n = await invoke('check_now'); $('setstatus').textContent = n + ' unread.'; $('setstatus').className = 'ok'; }
+    catch (e) { $('setstatus').textContent = String(e); $('setstatus').className = 'bad'; }
+  };
+
+  // The password field exists in both views; each Show button toggles the
+  // first one it owns.
+  const reveal = (btn) => () => {
+    const input = btn.closest('.pw').querySelector('input');
+    const shown = input.type === 'text';
+    input.type = shown ? 'password' : 'text';
+    btn.textContent = shown ? 'Show' : 'Hide';
+    btn.setAttribute('aria-pressed', String(!shown));
+    input.focus();
+  };
+  document.querySelectorAll('.pw button').forEach((b) => { b.onclick = reveal(b); });
+
+  $('reconnect').onclick = () => {
+    $('view-settings').classList.add('hidden');
+    $('view-getstarted').classList.remove('hidden');
+    $('markSub').textContent = '· GET STARTED';
+    // A new sign-in finds its own AIME: an old saved address must not be kept.
+    $('on-url').value = '';
+    $('on-password').value = '';
+    step('step-signin');
+  };
+
+$('dash').onclick = async () => {
+    try { const target = await invoke('open_dashboard_window', { url: $('on-url').value }); $('setstatus').textContent = 'Opening ' + target + '...'; }
+    catch (e) { $('setstatus').textContent = String(e); $('setstatus').className = 'bad'; }
+  };
+
+  load();
+</script>
+</body>
+</html>
