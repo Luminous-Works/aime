@@ -82,5 +82,7 @@ test("the page carries the form once, and its script parses", () => {
   assert.equal(html.split(ADD_MAIL_SCRIPT.trim()).length, 2);
   assert.equal(html.split(ADD_MAIL_CSS.trim()).length, 2);
   assert.ok(!html.includes("@@COLOR@@"));
+  // a letter with only a signature in it is empty: Discard does not ask, Send does not send
+  assert.ok(html.includes("if(!f.written()||confirm(") && html.includes("if(!f.written()){") && html.includes("text.trim()===put.trim()?"));
   assert.doesNotThrow(() => new Function(html.slice(html.indexOf("<script>") + 8, html.indexOf("</script>"))));
 });

@@ -128,11 +128,13 @@ function writeMail(rd,a,to,subject,replyTo){
   var q=function(s){return f.querySelector(s)},say=q('.wsay'),btn=q('[type=submit]');
   q('.wt').value=to||'';q('.ws').value=subject||'';
   (to?q('.wb'):q('.wt')).focus();f.scrollIntoView({block:'nearest'});
-  q('[type=button]').onclick=function(){if(!q('.wb').value.trim()||confirm('Throw this message away?')) f.remove()};
+  // What the person wrote. src/signature-view.js replaces this with one that leaves the signature out.
+  f.written=function(){return q('.wb').value.trim()};
+  q('[type=button]').onclick=function(){if(!f.written()||confirm('Throw this message away?')) f.remove()};
   f.onsubmit=function(e){
     e.preventDefault();
     if(!q('.wt').value.trim()){q('.wt').focus();return}
-    if(!q('.wb').value.trim()){q('.wb').focus();return}
+    if(!f.written()){q('.wb').focus();return}
     btn.disabled=true;say.textContent='Sending...';
     amPost('/api/inboxes/send',{name:q('.wf').value,to:q('.wt').value.trim(),subject:q('.ws').value,body:q('.wb').value,in_reply_to:replyTo||'',remind_at:selAt(q('.wr'))}).then(function(r){
       if(!r||!r.ok){btn.disabled=false;say.textContent='Not sent. '+((r&&r.error)||'Try again.');return}

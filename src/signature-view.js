@@ -49,6 +49,12 @@ writeMail=function(rd){
     box.value=text+sig;put=sig;
     if(!text) box.setSelectionRange(0,0);
   }
+  // A letter holding only the signature is empty: it is not sent, and Discard does not ask.
+  f.written=function(){
+    var text=box.value;
+    if(put&&text.slice(-put.length)===put) text=text.slice(0,-put.length);
+    return text.trim()===put.trim()?'':text.trim();
+  };
   sigLoad().then(fill);
   from.addEventListener('change',fill);
 };
